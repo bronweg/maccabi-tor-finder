@@ -11,7 +11,7 @@ from tor_finder.web import app as web_app
 
 LANGS = sorted(LANGUAGES)
 CSS = (web_app.BASE_DIR / "static" / "style.css").read_text(encoding="utf-8")
-TABLE_PAGES = ["/", "/watches", "/profiles", "/findings"]
+TABLE_PAGES = ["/", "/watches", "/findings"]  # /profiles is a list of collapsible sections
 
 
 def test_viewport_meta_is_present(env):

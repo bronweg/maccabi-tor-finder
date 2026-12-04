@@ -1091,6 +1091,14 @@ _NOT_JSON = object()
 # --------------------------------------------------------------------------------------
 
 
+class LoginRateLimited(ProviderError):
+    """The minimum interval between logins has not elapsed; ``retry_after`` is in seconds."""
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class SessionBook:
     """Login rate limit, lock-out after an auth failure and idle tracking, per reference."""
 
@@ -1117,7 +1125,10 @@ class SessionBook:
         if last is not None:
             wait = self.min_login_interval - (self._clock() - last)
             if wait > 0:
-                raise ProviderError(f"login for '{ref}' rate-limited; retry in {int(wait) + 1}s")
+                seconds = int(wait) + 1
+                raise LoginRateLimited(
+                    f"login for '{ref}' rate-limited; retry in {seconds}s", retry_after=seconds
+                )
 
     def record_login_attempt(self, ref: str) -> None:
         self._last_login[ref] = self._clock()
@@ -1327,6 +1338,24 @@ class MemberSlotProvider:
         async with entry.lock:
             try:
                 return await self._fetch_locked(credentials_ref, entry, router_url, offer)
+            finally:
+                self._book.touch(credentials_ref)
+
+    async def verify_login(self, credentials_ref: str) -> None:
+        """Prove that the stored credentials can log in; nothing else is requested.
+
+        An existing session is reused as-is (there is no cheap validity probe, and asking the
+        portal would mean opening a page). Otherwise exactly one login is made through the
+        same path as ``fetch_slots`` (lock-out and minimum interval apply) and the session
+        is kept for reuse. Raises ProviderAuthError, LoginRateLimited or ProviderError.
+        """
+        check_credentials_ref(credentials_ref)
+        self._ensure_reaper()
+        entry = self._entries.setdefault(credentials_ref, _Entry())
+        async with entry.lock:
+            try:
+                if entry.session is None:
+                    await self._login(credentials_ref, entry)
             finally:
                 self._book.touch(credentials_ref)
 

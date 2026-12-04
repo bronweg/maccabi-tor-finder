@@ -7,7 +7,7 @@ services:
     image: tor-finder:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"   # The UI has NO login of its own: publish it only to your authenticating reverse proxy, never to the internet.
+      - "8080:8080"   # The UI has NO login of its own: publish it only to your authenticating reverse proxy (TOR_FINDER_AUTH=forward), never to the internet.
     environment:
       TOR_FINDER_DB: /data/tor_finder.db
       # Member logins entered in the web form are written here (a named volume, read-write).
@@ -20,6 +20,18 @@ services:
       # Comma-separated IPs/CIDRs of your reverse proxy (its address on the Docker network),
       # for example 172.18.0.0/16. Empty = no proxy trusted = the form is unavailable.
       TOR_FINDER_TRUSTED_PROXIES: ${TOR_FINDER_TRUSTED_PROXIES:-}
+      # none (default) | forward. "forward" takes the user from the Remote-User and
+      # Remote-Groups headers that Authelia sets through Traefik forward auth, and REFUSES
+      # (403) every request, except GET /healthz, that does not come from a trusted proxy
+      # with a Remote-User. It needs TOR_FINDER_TRUSTED_PROXIES; without it the app will not
+      # start. "none" = no users, everybody is an administrator (never expose that).
+      TOR_FINDER_AUTH: ${TOR_FINDER_AUTH:-none}
+      # Comma-separated Authelia groups whose members are administrators (see everything,
+      # assign owners). Used with TOR_FINDER_AUTH=forward.
+      TOR_FINDER_ADMIN_GROUPS: ${TOR_FINDER_ADMIN_GROUPS:-admins}
+      # Local testing only ("user:group1,group2", with TOR_FINDER_AUTH=none): act as that user.
+      # Leave empty in production; it is ignored with "forward".
+      TOR_FINDER_DEV_IDENTITY: ${TOR_FINDER_DEV_IDENTITY:-}
       TELEGRAM_BOT_TOKEN_FILE: /run/secrets/telegram_bot_token
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       SMTP_HOST: ${SMTP_HOST:-}

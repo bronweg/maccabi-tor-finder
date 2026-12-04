@@ -44,7 +44,7 @@ def test_set_replace_and_remove_with_post_redirect_get(tmp_path, caplog):
     caplog.set_level("DEBUG")
     env = make(tmp_path)
     r = post_creds(env)
-    assert r.status_code == 303 and r.headers["location"] == "/profiles?notice=cred_saved"
+    assert r.status_code == 303 and r.headers["location"] == "/profiles?notice=cred_saved&profile=1"
     assert ID not in everything(r, caplog) and PW not in everything(r, caplog)
     path = env.secrets_dir / "profile-1"
     assert path.read_text() == f"{ID}\n{PW}\n" and stat.S_IMODE(os.stat(path).st_mode) == 0o600
@@ -59,7 +59,7 @@ def test_set_replace_and_remove_with_post_redirect_get(tmp_path, caplog):
     assert "second-pw" not in everything(env.client.get("/profiles"), caplog)
 
     r = env.client.post("/profiles/1/credentials/remove")
-    assert r.headers["location"] == "/profiles?notice=cred_removed" and not path.exists()
+    assert r.headers["location"] == "/profiles?notice=cred_removed&profile=1" and not path.exists()
     assert env.service.get_profile(1).credentials_secret is None
     assert ID not in caplog.text and PW not in caplog.text and "second-pw" not in caplog.text
     assert "profile 1: member credentials" in caplog.text
@@ -97,8 +97,8 @@ def test_form_markup_hygiene(tmp_path):
     assert 'inputmode="numeric"' in ident
     assert " value=" not in password and " value=" not in ident
     assert page.headers["cache-control"] == "no-store"
-    # the phone layout: the form lives inside the labelled "member login" card cell
-    assert re.search(r'<td data-label="[^"]+" class="c-member">.*<details class="cred"', page.text, re.DOTALL)
+    # the phone layout: the form lives inside the labelled "member login" section
+    assert re.search(r'<section class="p-sec p-member">.*<details class="cred"', page.text, re.DOTALL)
 
 
 def test_security_headers_everywhere_and_no_store_on_profile_pages(tmp_path):
@@ -225,21 +225,21 @@ def test_login_test_button_with_a_provider_that_can_verify(tmp_path, lang):
     assert 'action="/profiles/1/member/test"' in env.client.get("/profiles").text
 
     r = env.client.post("/profiles/1/member/test")
-    assert r.headers["location"] == "/profiles?notice=login_ok" and env.detail.verified == ["profile-1"]
+    assert r.headers["location"] == "/profiles?notice=login_ok&profile=1" and env.detail.verified == ["profile-1"]
     assert shows(env.client.get(r.headers["location"]).text, "notice.login_ok", lang)
 
     env.detail.outcome = ProviderError("login for 'profile-1' rate-limited; retry in 30s")
     r = env.client.post("/profiles/1/member/test")
-    assert r.headers["location"].endswith("login_busy")
+    assert r.headers["location"].split("&")[0].endswith("login_busy")
     assert shows(env.client.get(r.headers["location"]).text, "notice.login_busy", lang)
     assert env.service.get_profile(1).member_login_blocked is False
 
     env.detail.outcome = ProviderError("portal down")
-    assert env.client.post("/profiles/1/member/test").headers["location"].endswith("login_error")
+    assert env.client.post("/profiles/1/member/test").headers["location"].split("&")[0].endswith("login_error")
 
     env.detail.outcome = ProviderAuthError("rejected")
     r = env.client.post("/profiles/1/member/test")
-    assert r.headers["location"].endswith("login_failed")
+    assert r.headers["location"].split("&")[0].endswith("login_failed")
     assert env.service.get_profile(1).member_login_blocked is True
     page = env.client.get("/profiles").text
     assert "/member/test" not in page and "/member/reset" in page  # blocked: reset first

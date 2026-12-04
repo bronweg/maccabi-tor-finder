@@ -1,29 +1,34 @@
 {% extends "base.html" %}
-{% from "_macros.html" import cities_list with context %}
+{% from "_macros.html" import cities_list, owner_mark with context %}
 {% block title %}{{ t('page.watches') }} · {{ t('app.name') }}{% endblock %}
 {% block content %}
 <h1>{{ t('watches.heading') }}</h1>
-<p><a class="btn" href="/watches/new">{{ t('btn.new_watch') }}</a></p>
+{% if can_create %}<p><a class="btn" href="/watches/new">{{ t('btn.new_watch') }}</a></p>
+{% else %}<p class="flash" role="note">{{ t('dash.no_profiles') }} <a href="/profiles">{{ t('nav.profiles') }}</a></p>{% endif %}
+{% include "_filter.html" %}
 <div class="scroll">
 <table>
 <thead><tr><th>{{ t('col.profile') }}</th><th>{{ t('col.specialty') }}</th><th>{{ t('col.mode') }}</th><th>{{ t('col.cities') }}</th><th>{{ t('col.visit_type') }}</th><th>{{ t('col.not_later') }}</th>
 <th>{{ t('col.interval') }}</th><th>{{ t('col.destinations') }}</th><th>{{ t('col.enabled') }}</th><th></th></tr></thead>
 <tbody>
 {% for w in watches %}
+{% set can = roles.get(w.profile_id) == 'manage' %}
 <tr>
-  <td dir="auto" class="c-profile" data-label="{{ t('col.profile') }}">{{ w.profile.name }}</td>
+  <td class="c-profile" data-label="{{ t('col.profile') }}"><span dir="auto">{{ w.profile.name }}</span>{{ owner_mark(w.profile_id) }}</td>
   <td dir="auto" class="c-specialty" data-label="{{ t('col.specialty') }}">{{ w.specialty_name }}</td>
   <td data-label="{{ t('col.mode') }}">{{ t('mode.hybrid') if w.provider == hybrid_provider else t('mode.public') }}</td>
   <td data-label="{{ t('col.cities') }}">{{ cities_list(w.cities) }}</td>
   <td data-label="{{ t('col.visit_type') }}">{{ t('visit.' ~ w.visit_type) }}</td>
   <td data-label="{{ t('col.not_later') }}"><bdi dir="ltr">{{ w.not_later_than | d }}</bdi></td>
   <td data-label="{{ t('col.interval') }}">{{ t('common.minutes', count=w.interval_minutes) }}</td>
-  <td data-label="{{ t('col.destinations') }}">{% if dest_counts.get(w.profile_id, 0) == 0 %}<span class="bad">{{ t('dash.dest_none') }}</span>{% else %}{{ dest_counts[w.profile_id] }}{% endif %}</td>
+  <td data-label="{{ t('col.destinations') }}">{% if not can %}{{ t('common.dash') }}{% elif dest_counts.get(w.profile_id, 0) == 0 %}<span class="bad">{{ t('dash.dest_none') }}</span>{% else %}{{ dest_counts[w.profile_id] }}{% endif %}</td>
   <td data-label="{{ t('col.enabled') }}">{{ t('common.yes') if w.enabled else t('common.no') }}</td>
   <td class="actions">
+    {% if can %}
     <a class="btn" href="/watches/{{ w.id }}/edit">{{ t('btn.edit') }}</a>
     <form method="post" action="/watches/{{ w.id }}/delete"
           onsubmit="return confirm({{ t('confirm.delete_watch') | tojson }})"><button class="danger">{{ t('btn.delete') }}</button></form>
+    {% endif %}
   </td>
 </tr>
 {% else %}

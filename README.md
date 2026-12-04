@@ -30,12 +30,84 @@ member login). Appointment times are Israel local time.
 
 ## Security warning
 
-**The application has no authentication of its own, by design, and must not be exposed
-without a reverse proxy that authenticates users** (see [Credentials](#credentials)).
-On a home LAN for testing it can run plain; for anything reachable from outside, or when
-the credentials form is used, put it behind HTTPS and forward authentication. The only
-built-in protection is a same-origin check on POST requests (it stops foreign web pages
-in your browser from submitting forms), which is not a replacement for a login.
+**The application has no login of its own.** Who the user is comes from an
+authenticating reverse proxy (see [Users, ownership and sharing](#users-ownership-and-sharing)),
+and without one (`TOR_FINDER_AUTH=none`, the default) everybody who can reach the page is an
+administrator and can see and change everything. In that mode every page shows a banner
+saying so. **Never expose the application to the internet in `none` mode**; on a home LAN
+for testing it can run plain. For anything reachable from outside, or when the credentials
+form is used, put it behind HTTPS and forward authentication and set
+`TOR_FINDER_AUTH=forward`. The same-origin check on POST requests (it stops foreign web
+pages in your browser from submitting forms) is not a replacement for a login.
+
+## Users, ownership and sharing
+
+### Two modes (`TOR_FINDER_AUTH`)
+
+* **`none`** (default): there is no identity. The viewer is treated as an administrator,
+  nothing is enforced, and every page carries a banner: authentication is off and the app
+  must not be exposed. The profile filter lists all profiles ("Mine" is hidden).
+* **`forward`**: the identity is read from headers set by the authenticating proxy, in the
+  intended deployment Authelia behind Traefik forward auth. The proxy must send
+  `Remote-User` (required), `Remote-Groups` (comma separated) and may send `Remote-Email`
+  (it is not used or stored).
+  * Every request except `GET /healthz` must come **from a trusted proxy address**
+    (`TOR_FINDER_TRUSTED_PROXIES`, the same list as for `X-Forwarded-Proto`) and carry a
+    non-empty `Remote-User`. Otherwise the application answers `403` with a short plain
+    page and no data. **A direct connection that bypasses the proxy is therefore refused by
+    the application itself**, whatever headers it carries: identity headers from any other
+    peer are never read.
+  * If a header is repeated, the last value is used. User names are compared
+    case-insensitively and stored lower-cased; a name must be 1 to 64 characters from
+    letters, digits and `. _ - @`, anything else is a `403`.
+  * Starting with `forward` and without `TOR_FINDER_TRUSTED_PROXIES` is a configuration
+    error: the application stops at start with a message.
+  * A user is an **administrator** if any group in `Remote-Groups` is listed in
+    `TOR_FINDER_ADMIN_GROUPS` (comma separated, default `admins`, compared exactly; an empty
+    value means nobody is an administrator).
+
+For local testing, `TOR_FINDER_DEV_IDENTITY="user:group1,group2"` (only with
+`TOR_FINDER_AUTH=none`) makes the application behave as if that user were logged in, with
+full access control. It logs one warning at start and is ignored (with a warning) in
+`forward` mode. It is **not** authentication: do not use it on a reachable instance.
+
+### Ownership
+
+Every profile has an optional owner (a user name). A user may own several profiles (their
+own and a child's). Creating a profile makes the current user its owner. The owner has full
+control: rename, delete, member login, destinations, Telegram, sharing and the profile's
+watches (create, edit, delete, enable, run now, reset). A profile **without an owner is
+visible to administrators only**; an administrator can set or change the owner of any
+profile in the profile's section (a user name field). Existing profiles have no owner after
+the upgrade: an administrator assigns them. A user who owns nothing sees an empty page with
+the "new profile" form.
+
+### Sharing (read-only, off by default)
+
+The owner (or an administrator) can let other users see a profile's **watches and
+findings**: in the profile's section, "Who else can see this profile's watches" lists the
+users with "Stop sharing" buttons and offers an add field (the known users are suggested, any
+valid user name can be typed, also one who has not used the application yet). A shared
+viewer sees the profile's watches and findings (extra slots and booking links included) on
+the dashboard, the watch list and the journal, marked "Shared by <owner>". They see no
+action buttons and nothing of the profile's settings, destinations, member-login state or
+sharing list, and they cannot open the edit page.
+
+For everybody else the profile does not exist: its pages and ids answer `404`, and it is
+absent from lists and counts. This is enforced below the routes (`core/access.py`), not by
+hiding things in templates; `tests/web/test_web_access.py` walks the whole route table as an
+unrelated user, a shared viewer, an owner and an administrator, and fails when a route has
+no entry.
+
+### Filtering
+
+The dashboard, the watch list and the findings journal have a filter: "Mine" (the viewer's
+own profiles), "All I can see" and each visible profile. The default is "Mine" when the
+viewer owns a profile, "All I can see" otherwise. The choice is passed as `?profile=` and
+remembered per device in a cookie (`pf`, `SameSite=Lax`, holding only `mine`, `all` or a
+profile id). Counts in the findings filter follow the choice.
+
+The monitoring engine and the notifications do not depend on who is logged in.
 
 ## Run with Docker Compose
 
@@ -69,14 +141,32 @@ run `.venv/bin/tor-finder` instead of the last line.
 | `TOR_FINDER_PORT` | `8080` | port |
 | `TOR_FINDER_SECRETS_DIR` | `/run/secrets` | directory of member credentials files (read-write for the web form) |
 | `TOR_FINDER_CREDENTIALS_FORM` | `https` | `off`, `https` or `insecure`, see [Credentials](#credentials) |
-| `TOR_FINDER_TRUSTED_PROXIES` | empty | IPs/CIDRs whose `X-Forwarded-Proto`/`-Host` are believed |
+| `TOR_FINDER_TRUSTED_PROXIES` | empty | IPs/CIDRs whose `X-Forwarded-Proto`/`-Host` and `Remote-*` headers are believed (required with `forward`) |
+| `TOR_FINDER_AUTH` | `none` | `none` or `forward`, see [Users, ownership and sharing](#users-ownership-and-sharing) |
+| `TOR_FINDER_ADMIN_GROUPS` | `admins` | comma-separated groups whose members are administrators |
+| `TOR_FINDER_DEV_IDENTITY` | empty | `user:group1,group2`, local testing only, with `none` |
 | `TELEGRAM_BOT_TOKEN` or `..._FILE` | empty | bot token |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` (each also as `_FILE`) | empty | email |
+
+Production behind Traefik and Authelia (forward auth) needs at least:
+
+```sh
+TOR_FINDER_AUTH=forward
+TOR_FINDER_TRUSTED_PROXIES=172.18.0.0/16      # Traefik's address on the Docker network
+TOR_FINDER_ADMIN_GROUPS=admins                # the Authelia group of the administrators
+```
+
+with the Traefik `forwardAuth` middleware passing `Remote-User` and `Remote-Groups`
+(`authResponseHeaders`) and the port published to the proxy only. A local run as a
+logged-in user: `TOR_FINDER_DEV_IDENTITY="dana:family"` (or `"root:admins"` for an
+administrator) with `TOR_FINDER_AUTH` unset.
 
 Tests and linter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests tools`.
 
 Existing local database files are upgraded at startup: `core/db.py` adds the columns
-that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`).
+that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`) and
+the indexes in `ADDED_INDEXES`; new tables (`profile_shares`) are created in full. Upgraded
+profiles have no owner.
 
 ## Notifications
 
@@ -247,6 +337,26 @@ the app with `TOR_FINDER_CREDENTIALS_FORM=https`.
 **The application has no authentication of its own.** Without such a proxy anybody who
 can reach the port can read the dashboard and, in `insecure` mode, replace the stored
 logins. Do not expose it to the internet or to an untrusted network.
+
+## CI and releases
+
+GitHub Actions workflows live in `.github/workflows/`:
+
+- `ci.yml` runs on every push to `main` and on pull requests: `ruff`, `pytest` (without
+  Playwright, like the slim image), then builds the image with the browser and runs
+  `.github/scripts/smoke-test.sh` against it. Nothing is published.
+- `release.yml` runs on a tag such as `v0.1.0`: the same checks, a check that the tag matches
+  `version` in `pyproject.toml`, then it publishes `ghcr.io/<repository owner>/tor-finder:0.1.0`.
+  `latest` is intentionally not published; deployments pin a version.
+
+To release: bump `version` in `pyproject.toml`, commit, then
+
+    git tag v0.1.0 && git push origin main v0.1.0
+
+The smoke test can be run locally against any image:
+
+    docker build --build-arg WITH_BROWSER=1 -t tor-finder:local .
+    .github/scripts/smoke-test.sh tor-finder:local
 
 ## Layout
 

@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import ipaddress
 from collections.abc import Mapping
+from typing import Any
+
+from tor_finder.core.access import Principal
+from tor_finder.core.service import normalize_username
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -16,6 +20,16 @@ FORM_OFF = "off"
 FORM_HTTPS = "https"
 FORM_INSECURE = "insecure"
 FORM_MODES = (FORM_OFF, FORM_HTTPS, FORM_INSECURE)
+
+AUTH_NONE = "none"
+AUTH_FORWARD = "forward"
+AUTH_MODES = (AUTH_NONE, AUTH_FORWARD)
+DEFAULT_ADMIN_GROUPS = ("admins",)
+
+
+class ConfigError(ValueError):
+    """A start-up configuration the application refuses to run with."""
+
 
 # Reasons the credentials form is unavailable (the web layer maps them to catalogue keys).
 REASON_OFF = "off"
@@ -100,3 +114,76 @@ def credentials_form_block(
     if request_scheme(headers, peer, trusted) != "https":
         return REASON_HTTP
     return None
+
+
+# ---------------------------------------------------------------- identity
+
+
+def parse_auth_mode(value: str | None) -> str:
+    mode = (value or AUTH_NONE).strip().lower()
+    if mode not in AUTH_MODES:
+        raise ConfigError("TOR_FINDER_AUTH must be one of: none, forward")
+    return mode
+
+
+def parse_groups(value: str | None) -> tuple[str, ...]:
+    """``"a, b,,c"`` -> ``("a", "b", "c")``."""
+    return tuple(g for g in (part.strip() for part in (value or "").split(",")) if g)
+
+
+def parse_admin_groups(value: str | None) -> tuple[str, ...]:
+    """``TOR_FINDER_ADMIN_GROUPS``; unset means ``admins``, an empty value means no administrators."""
+    return DEFAULT_ADMIN_GROUPS if value is None else parse_groups(value)
+
+
+def make_principal(username: str, groups: tuple[str, ...], admin_groups: tuple[str, ...]) -> Principal:
+    return Principal(
+        username=username,
+        is_admin=any(g in admin_groups for g in groups),
+        groups=groups,
+        enforced=True,
+    )
+
+
+def parse_dev_identity(value: str | None, admin_groups: tuple[str, ...]) -> Principal | None:
+    """``"user:group1,group2"`` -> a principal. Raises ``ConfigError`` on a malformed value."""
+    if not (value or "").strip():
+        return None
+    name, _, groups = value.partition(":")  # type: ignore[union-attr]
+    username = normalize_username(name)
+    if username is None:
+        raise ConfigError("TOR_FINDER_DEV_IDENTITY must look like user:group1,group2")
+    return make_principal(username, parse_groups(groups), admin_groups)
+
+
+def validate_auth_config(mode: str, trusted: tuple[IPNetwork, ...]) -> None:
+    if mode == AUTH_FORWARD and not trusted:
+        raise ConfigError(
+            "TOR_FINDER_AUTH=forward needs TOR_FINDER_TRUSTED_PROXIES (the address of the "
+            "authenticating reverse proxy); without it every request would be refused"
+        )
+
+
+def _last_header(values: list[str]) -> str:
+    """The last occurrence of a repeated header (the one the nearest proxy set)."""
+    return values[-1].strip() if values else ""
+
+
+def identity_from_request(
+    headers: Any,
+    peer: str | None,
+    trusted: tuple[IPNetwork, ...],
+    admin_groups: tuple[str, ...],
+) -> Principal | None:
+    """The forwarded identity, or ``None`` (refuse the request).
+
+    ``Remote-User`` and ``Remote-Groups`` count only from a trusted peer; from any other peer
+    they are never read. A missing, empty or malformed user name gives ``None``.
+    """
+    if not peer_is_trusted(peer, trusted):
+        return None
+    username = normalize_username(_last_header(headers.getlist("remote-user")))
+    if username is None:
+        return None
+    groups = parse_groups(_last_header(headers.getlist("remote-groups")))
+    return make_principal(username, groups, admin_groups)

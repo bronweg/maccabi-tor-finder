@@ -49,3 +49,11 @@ password is not retried automatically.
 
 Without hybrid mode the service does not need a Maccabi login or password and never asks
 for one.
+
+## Who may use a member login
+
+A member login belongs to a profile, and a profile belongs to a user (README, "Users,
+ownership and sharing"). Behind the authenticating proxy (`TOR_FINDER_AUTH=forward`) only
+the profile's owner and administrators can set, test, reset or remove it, and nobody else
+(including users the profile's watches are shared with) can see its state. The credentials
+files themselves are never shown or readable through the web interface.

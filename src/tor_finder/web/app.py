@@ -1,7 +1,9 @@
 """FastAPI web layer: server-rendered pages over the core ``Service``.
 
-There is no authentication by design; the app is meant for the home LAN only.
-All state-changing routes are POST and protected by a same-origin check.
+Identity comes from a trusted reverse proxy (``TOR_FINDER_AUTH=forward``, see README) or is
+absent (``none``: everyone is an administrator). Every profile-related request goes through
+``core.access.Access``, which hides what the viewer may not see. All state-changing routes are
+POST and protected by a same-origin check.
 
 Every user-visible string comes from the ``web`` catalogues (see
 ``tor_finder.i18n``) through the ``t()`` function available in templates.
@@ -19,11 +21,25 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from tor_finder.contracts import City, Notifier
+from tor_finder.core.access import (
+    ANONYMOUS_ADMIN,
+    MANAGE,
+    VIEW,
+    Access,
+    ForbiddenError,
+    Principal,
+)
 from tor_finder.core.messages import day_groups, render_test_notification
 from tor_finder.core.models import (
     DEFAULT_INTERVAL_MINUTES,
@@ -78,6 +94,9 @@ NOTICE_KEYS = frozenset(
         "member_reset",
         "dest_added",
         "dest_removed",
+        "owner_saved",
+        "share_added",
+        "share_removed",
         "dest_enabled",
         "dest_disabled",
         "tg_pending",
@@ -102,6 +121,8 @@ DESTINATION_ERRORS = (
     (re.compile(r"unknown channel kind"), "error.dest_kind"),
 )
 LANG_COOKIE = "lang"
+FILTER_PARAM = "show"  # ?show=mine|all|<profile id> (not "profile": that names a notice's profile)
+FILTER_COOKIE = "pf"  # profile filter: "mine", "all" or a profile id; nothing personal
 LANG_COOKIE_MAX_AGE = 365 * 24 * 3600
 # (pattern in the English service message, catalogue key)
 SERVICE_ERRORS = (
@@ -114,6 +135,9 @@ SERVICE_ERRORS = (
     (re.compile(r"unknown visit type"), "svc.unknown_visit"),
     (re.compile(r"unknown provider"), "svc.unknown_provider"),
     (re.compile(r"unknown language"), "error.language_invalid"),
+    (re.compile(r"invalid user name"), "error.user_invalid"),
+    (re.compile(r"owner already has access"), "error.share_owner"),
+    (re.compile(r"already shared"), "error.share_duplicate"),
     (re.compile(r"must not be empty"), "svc.empty"),
     (re.compile(r"not found"), "svc.not_found"),
 )
@@ -211,6 +235,9 @@ def create_app(
     telegram_linker: Any = None,
     credentials_form: str = security.FORM_HTTPS,
     trusted_proxies: tuple[security.IPNetwork, ...] = (),
+    auth_mode: str = security.AUTH_NONE,
+    admin_groups: tuple[str, ...] = security.DEFAULT_ADMIN_GROUPS,
+    dev_identity: Principal | None = None,
 ) -> FastAPI:
     """Build the app. ``notifiers`` (by kind) is used for the test button and hints.
 
@@ -218,6 +245,11 @@ def create_app(
     ``trusted_proxies`` are the peers whose ``X-Forwarded-*`` headers are believed.
     """
     notifiers = dict(notifiers or {})
+    if auth_mode not in security.AUTH_MODES:
+        raise security.ConfigError(f"unknown auth mode {auth_mode!r}")
+    security.validate_auth_config(auth_mode, trusted_proxies)
+    if auth_mode != security.AUTH_NONE:
+        dev_identity = None  # only honoured when authentication is off
     if credentials_form not in security.FORM_MODES:
         raise ValueError(f"unknown credentials form mode {credentials_form!r}")
     app = FastAPI(
@@ -270,7 +302,10 @@ def create_app(
             notice = t(f"notice.{key}", count=count if count.isdigit() else "0")
         context.setdefault("notice", notice)
         context.setdefault("error", None)
+        principal = getattr(request.state, "principal", ANONYMOUS_ADMIN)
         context.update(
+            viewer=principal,
+            auth_off=auth_mode == security.AUTH_NONE,
             path=request.url.path,
             lang=lang,
             dir=text_direction(lang),
@@ -309,6 +344,30 @@ def create_app(
         if request.url.path.startswith("/profiles"):  # credentials are handled on these pages
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.middleware("http")
+    async def identity_check(request: Request, call_next: Any) -> Response:
+        """Who is asking. In ``forward`` mode nothing but GET /healthz is served without one."""
+        if auth_mode == security.AUTH_FORWARD:
+            if not (request.method == "GET" and request.url.path == "/healthz"):
+                principal = security.identity_from_request(
+                    request.headers, peer_of(request), trusted_proxies, admin_groups
+                )
+                if principal is None:
+                    logger.warning("refused a %s request without a trusted identity", request.method)
+                    return PlainTextResponse(
+                        "403 Forbidden\n",
+                        status_code=403,
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+                    )
+                request.state.principal = principal
+        else:
+            request.state.principal = dev_identity or ANONYMOUS_ADMIN
+        return await call_next(request)
+
+    @app.exception_handler(ForbiddenError)
+    async def _forbidden(request: Request, exc: ForbiddenError) -> HTMLResponse:
+        return render(request, "error.html", 403, message=request_t(request)("error.forbidden"))
 
     @app.exception_handler(NotFoundError)
     async def _not_found(request: Request, exc: NotFoundError) -> HTMLResponse:
@@ -356,6 +415,100 @@ def create_app(
         """Per profile: a secret name is stored and its credentials file exists."""
         return {p.id: service.credentials_file_exists(p.credentials_secret) for p in profiles}
 
+    def access_of(request: Request) -> Access:
+        return Access(service, getattr(request.state, "principal", ANONYMOUS_ADMIN))
+
+    def owner_marks(access: Access) -> dict[int, tuple[str, str | None]]:
+        """Small "shared by" / "owner" markers for profiles the viewer does not own."""
+        me = access.principal
+        marks: dict[int, tuple[str, str | None]] = {}
+        for profile, role in access.visible_profiles():
+            if me.username is not None and profile.owner == me.username:
+                continue
+            if profile.owner is None:
+                if me.enforced:
+                    marks[profile.id] = ("no_owner", None)
+            elif role == VIEW:
+                marks[profile.id] = ("shared_by", profile.owner)
+            else:
+                marks[profile.id] = ("owner", profile.owner)
+        return marks
+
+    def profile_scope(
+        request: Request,
+        access: Access,
+        *,
+        path: str | None = None,
+        manage_only: bool = False,
+        **extra: str,
+    ) -> dict[str, Any]:
+        """The profile filter: which profiles the page shows, and the links to change it.
+
+        ``?show=`` wins, then the cookie, then "mine" (if the viewer owns a profile) or
+        "all". Ids that the viewer cannot see are ignored, so a stale cookie is harmless.
+        ``manage_only``: the Profiles page lists only the profiles the viewer controls.
+        """
+        visible = [
+            (p, role)
+            for p, role in access.visible_profiles()
+            if role == MANAGE or not manage_only
+        ]
+        visible_ids = {p.id for p, _ in visible}
+        owned = sorted(p.id for p in access.owned_profiles())
+
+        def valid(value: str | None) -> bool:
+            if value is None:
+                return False
+            if value == "all":
+                return True
+            if value == "mine":
+                return bool(owned)
+            return value.isascii() and value.isdigit() and int(value) in visible_ids
+
+        default = "mine" if owned else "all"
+        asked = request.query_params.get(FILTER_PARAM)
+        cookie = request.cookies.get(FILTER_COOKIE)
+        remember = valid(asked)
+        choice = asked if remember else cookie if valid(cookie) else default
+        assert choice is not None
+        ids: list[int] | None = (
+            owned if choice == "mine" else None if choice == "all" else [int(choice)]
+        )
+        options: list[dict[str, Any]] = []
+        entries = ([("mine", "mine", None)] if owned else []) + [("all", "all", None)]
+        entries += [(str(p.id), "profile", p.name) for p, _ in visible]
+        for value, kind, name in entries:
+            query = urlencode({**extra, FILTER_PARAM: value})
+            options.append(
+                {
+                    "value": value,
+                    "kind": kind,
+                    "name": name,
+                    "current": value == choice,
+                    "href": f"{path or request.url.path}?{query}",
+                }
+            )
+        return {
+            "choice": choice,
+            "param": "" if choice == default else f"&{FILTER_PARAM}={choice}",  # carried by other links
+            "ids": ids,
+            "options": options,
+            "show": len(visible) > 1,
+            "remember": remember,
+        }
+
+    def with_scope_cookie(response: Response, scope: dict[str, Any]) -> Response:
+        if scope["remember"]:
+            response.set_cookie(
+                FILTER_COOKIE,
+                scope["choice"],
+                max_age=LANG_COOKIE_MAX_AGE,
+                samesite="lax",
+                httponly=True,
+                path="/",
+            )
+        return response
+
     def cred_block(request: Request) -> str | None:
         return security.credentials_form_block(
             credentials_form,
@@ -366,9 +519,28 @@ def create_app(
         )
 
     def profiles_context(
-        request: Request, open_form: int | None = None, open_dest: int | None = None
+        request: Request,
+        open_form: int | None = None,
+        open_dest: int | None = None,
+        focus: int | None = None,
     ) -> dict[str, Any]:
-        profiles = service.list_profiles()
+        """Template data for the profiles page.
+
+        ``focus`` is the profile a notice or error is about: its section is rendered
+        open. After a redirect it arrives as the ``profile`` query parameter.
+        """
+        if focus is None and request.query_params.get("notice", "") in NOTICE_KEYS:
+            raw_focus = request.query_params.get("profile", "")
+            focus = int(raw_focus) if raw_focus.isascii() and raw_focus.isdigit() else None
+        access = access_of(request)
+        scope = profile_scope(request, access, path="/profiles", manage_only=True)
+        shown = None if scope["ids"] is None else set(scope["ids"])
+        # a profile the page gives feedback about is listed even if the filter would hide it
+        profiles = [
+            p
+            for p in access.managed_profiles()
+            if shown is None or p.id in shown or p.id in (focus, open_form, open_dest)
+        ]
         block = cred_block(request)
         plain_http = security.request_scheme(
             request.headers, peer_of(request), trusted_proxies
@@ -383,7 +555,12 @@ def create_app(
             "can_test": service.can_verify_login(),
             "open_form": open_form,
             "open_dest": open_dest,
-            "dest_counts": service.enabled_destination_counts(),
+            "focus_profile": focus,
+            "dest_counts": access.destination_counts(),
+            "marks": owner_marks(access),
+            "scope": scope,
+            "shares": {p.id: access.shares(p.id) for p in profiles},
+            "share_candidates": {p.id: access.share_candidates(p.id) for p in profiles},
             "tg_available": telegram_linker is not None,
             "tg_offers": {
                 p.id: telegram_linker.offer_for(p.id) for p in profiles
@@ -420,7 +597,8 @@ def create_app(
         status_code: int = 200,
     ) -> HTMLResponse:
         cities, specialties, catalogue_error = await catalogue(request_t(request))
-        profiles = service.list_profiles()
+        access = access_of(request)
+        profiles = access.managed_profiles()
         detail_available = service.detail_available()
         secret_ok = secret_status(profiles)
         selected_has_secret = any(
@@ -438,7 +616,7 @@ def create_app(
             error=error,
             profiles=profiles,
             secret_ok=secret_ok,
-            dest_counts=service.enabled_destination_counts(),
+            dest_counts=access.destination_counts(),
             hybrid_available=detail_available,
             hybrid_ok=detail_available and selected_has_secret,
             cities=cities,
@@ -508,8 +686,13 @@ def create_app(
         )
         return form, data
 
-    def watch_labels() -> dict[int, str]:
-        return {w.id: f"{w.profile.name}: {w.specialty_name}" for w in service.list_watches()}
+    def watch_labels(access: Access) -> tuple[dict[int, str], dict[int, int]]:
+        """Label and profile id of every watch the viewer can see."""
+        watches = access.list_watches()
+        return (
+            {w.id: f"{w.profile.name}: {w.specialty_name}" for w in watches},
+            {w.id: w.profile_id for w in watches},
+        )
 
     # -------------------------------------------------------------- health
 
@@ -524,41 +707,64 @@ def create_app(
     # ----------------------------------------------------------- dashboard
 
     @app.get("/", response_class=HTMLResponse)
-    async def dashboard(request: Request) -> HTMLResponse:
-        return render(
+    async def dashboard(request: Request) -> Response:
+        access = access_of(request)
+        scope = profile_scope(request, access)
+        labels, watch_profile = watch_labels(access)
+        response = render(
             request,
             "dashboard.html",
-            watches=service.list_watches(),
-            dest_counts=service.enabled_destination_counts(),
-            findings=service.list_findings(limit=DASHBOARD_FINDINGS, state="open"),
-            labels=watch_labels(),
+            watches=access.list_watches(scope["ids"]),
+            roles=access.roles(),
+            marks=owner_marks(access),
+            scope=scope,
+            can_create=bool(access.managed_profiles()),
+            dest_counts=access.destination_counts(),
+            findings=access.list_findings(scope["ids"], limit=DASHBOARD_FINDINGS, state="open"),
+            labels=labels,
+            watch_profile=watch_profile,
         )
+        return with_scope_cookie(response, scope)
 
     @app.get("/findings", response_class=HTMLResponse)
-    async def findings_page(request: Request) -> HTMLResponse:
+    async def findings_page(request: Request) -> Response:
         state = request.query_params.get("state", "open")
         if state not in FINDING_STATES:
             state = "open"
-        return render(
+        access = access_of(request)
+        scope = profile_scope(request, access, state=state)
+        labels, watch_profile = watch_labels(access)
+        response = render(
             request,
             "findings.html",
-            findings=service.list_findings(limit=FINDINGS_LIMIT, state=state),
+            findings=access.list_findings(scope["ids"], limit=FINDINGS_LIMIT, state=state),
             state=state,
-            counts=service.count_findings(),
-            labels=watch_labels(),
+            counts=access.count_findings(scope["ids"]),
+            labels=labels,
+            watch_profile=watch_profile,
+            marks=owner_marks(access),
+            scope=scope,
             limit=FINDINGS_LIMIT,
         )
+        return with_scope_cookie(response, scope)
 
     # ------------------------------------------------------------- watches
 
     @app.get("/watches", response_class=HTMLResponse)
-    async def watches_page(request: Request) -> HTMLResponse:
-        return render(
+    async def watches_page(request: Request) -> Response:
+        access = access_of(request)
+        scope = profile_scope(request, access)
+        response = render(
             request,
             "watches.html",
-            watches=service.list_watches(),
-            dest_counts=service.enabled_destination_counts(),
+            watches=access.list_watches(scope["ids"]),
+            roles=access.roles(),
+            marks=owner_marks(access),
+            scope=scope,
+            can_create=bool(access.managed_profiles()),
+            dest_counts=access.destination_counts(),
         )
+        return with_scope_cookie(response, scope)
 
     @app.get("/watches/new", response_class=HTMLResponse)
     async def watch_new(request: Request) -> HTMLResponse:
@@ -570,7 +776,7 @@ def create_app(
         if isinstance(data, str):
             return await render_watch_form(request, form, error=data, status_code=400)
         try:
-            service.create_watch(data)
+            access_of(request).create_watch(data)
         except (ValidationError, NotFoundError) as exc:
             error = service_error_text(exc, request_t(request))
             return await render_watch_form(request, form, error=error, status_code=400)
@@ -578,50 +784,52 @@ def create_app(
 
     @app.get("/watches/{watch_id}/edit", response_class=HTMLResponse)
     async def watch_edit(request: Request, watch_id: int) -> HTMLResponse:
-        watch = service.get_watch(watch_id)
+        watch = access_of(request).watch(watch_id)  # a shared viewer gets a 404 here
         return await render_watch_form(request, watch_form_from(watch), watch=watch)
 
     @app.post("/watches/{watch_id}")
     async def watch_update(request: Request, watch_id: int) -> Response:
-        watch = service.get_watch(watch_id)
+        access = access_of(request)
+        watch = access.watch(watch_id)
         form, data = await parse_watch_form(request, existing=watch)
         if isinstance(data, str):
             return await render_watch_form(request, form, watch=watch, error=data, status_code=400)
         try:
-            service.update_watch(watch_id, data)
+            access.update_watch(watch_id, data)
         except (ValidationError, NotFoundError) as exc:
             error = service_error_text(exc, request_t(request))
             return await render_watch_form(request, form, watch=watch, error=error, status_code=400)
         return redirect("/", "watch_saved")
 
     @app.post("/watches/{watch_id}/delete")
-    async def watch_delete(watch_id: int) -> Response:
-        service.delete_watch(watch_id)
+    async def watch_delete(request: Request, watch_id: int) -> Response:
+        access_of(request).delete_watch(watch_id)
         return redirect("/watches", "watch_deleted")
 
     @app.post("/watches/{watch_id}/toggle")
     async def watch_toggle(request: Request, watch_id: int) -> Response:
         enable = (await request.form()).get("enabled") == "1"
-        service.set_watch_enabled(watch_id, enable)
+        access_of(request).set_watch_enabled(watch_id, enable)
         return redirect("/", "watch_enabled" if enable else "watch_disabled")
 
     @app.post("/watches/{watch_id}/run")
-    async def watch_run(watch_id: int) -> Response:
-        result = await service.run_watch_now(watch_id)
+    async def watch_run(request: Request, watch_id: int) -> Response:
+        result = await access_of(request).run_watch_now(watch_id)
         if not result.ok:
             return redirect("/", "run_failed")
         return redirect("/", "run_ok", new=result.new_findings)
 
     @app.post("/watches/{watch_id}/reset")
-    async def watch_reset(watch_id: int) -> Response:
-        service.reset_watch(watch_id)
+    async def watch_reset(request: Request, watch_id: int) -> Response:
+        access_of(request).reset_watch(watch_id)
         return redirect("/", "watch_reset")
 
     # ------------------------------------------------------------ profiles
 
     @app.get("/profiles", response_class=HTMLResponse)
-    async def profiles_page(request: Request) -> HTMLResponse:
-        return render(request, "profiles.html", **profiles_context(request))
+    async def profiles_page(request: Request) -> Response:
+        context = profiles_context(request)
+        return with_scope_cookie(render(request, "profiles.html", **context), context["scope"])
 
     def profiles_error(
         request: Request,
@@ -629,13 +837,14 @@ def create_app(
         status: int = 400,
         open_form: int | None = None,
         open_dest: int | None = None,
+        focus: int | None = None,
     ) -> HTMLResponse:
         """Re-render the profiles page. No submitted credential is ever passed back."""
         return render(
             request,
             "profiles.html",
             status,
-            **profiles_context(request, open_form, open_dest),
+            **profiles_context(request, open_form, open_dest, focus),
             error=error,
         )
 
@@ -643,7 +852,7 @@ def create_app(
     async def profile_create(request: Request) -> Response:
         name = str((await request.form()).get("name", ""))
         try:
-            service.create_profile(name)
+            created = access_of(request).create_profile(name)
         except ValidationError:
             return render(
                 request,
@@ -653,31 +862,61 @@ def create_app(
                 error=request_t(request)("error.profile_name"),
                 new_name=name,
             )
-        return redirect("/profiles", "profile_created")
+        return redirect("/profiles", "profile_created", profile=created.id)
 
     @app.post("/profiles/{profile_id}")
     async def profile_rename(request: Request, profile_id: int) -> Response:
         name = str((await request.form()).get("name", ""))
-        existing = service.get_profile(profile_id)
-        # Renaming keeps the stored credentials file name (if its file is still there).
-        keep = existing.credentials_secret
-        keep = keep if service.credentials_file_exists(keep) else None
         try:
-            service.update_profile(profile_id, name, keep)
+            access_of(request).rename_profile(profile_id, name)
         except ValidationError:
-            return profiles_error(request, request_t(request)("error.profile_name"))
-        return redirect("/profiles", "profile_saved")
+            return profiles_error(
+                request, request_t(request)("error.profile_name"), focus=profile_id
+            )
+        return redirect("/profiles", "profile_saved", profile=profile_id)
+
+    @app.post("/profiles/{profile_id}/owner")
+    async def profile_owner(request: Request, profile_id: int) -> Response:
+        raw = await request.form()
+        try:
+            access_of(request).set_owner(profile_id, str(raw.get("owner", "")))
+        except ValidationError as exc:
+            return profiles_error(
+                request, service_error_text(exc, request_t(request)), focus=profile_id
+            )
+        logger.info("profile %s: owner changed", profile_id)
+        return redirect("/profiles", "owner_saved", profile=profile_id)
+
+    @app.post("/profiles/{profile_id}/shares")
+    async def share_add(request: Request, profile_id: int) -> Response:
+        raw = await request.form()
+        try:
+            access_of(request).add_share(profile_id, str(raw.get("username", "")))
+        except ValidationError as exc:
+            return profiles_error(
+                request, service_error_text(exc, request_t(request)), focus=profile_id
+            )
+        return redirect("/profiles", "share_added", profile=profile_id)
+
+    @app.post("/profiles/{profile_id}/shares/delete")
+    async def share_remove(request: Request, profile_id: int) -> Response:
+        raw = await request.form()
+        access_of(request).remove_share(profile_id, str(raw.get("username", "")))
+        return redirect("/profiles", "share_removed", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/credentials")
     async def profile_credentials(request: Request, profile_id: int) -> Response:
-        service.get_profile(profile_id)  # 404 for an unknown profile
+        access = access_of(request)
+        access.profile(profile_id)  # 404 for an unknown profile or one the viewer may not manage
         t = request_t(request)
         reason = cred_block(request)
         if reason is not None:  # the server enforces the policy; hiding the form is not the control
-            return profiles_error(request, t(CRED_BLOCK_KEYS[reason]), status=403)
+            return profiles_error(
+                request, t(CRED_BLOCK_KEYS[reason]), status=403, focus=profile_id
+            )
         raw = await request.form()
         try:
-            await service.set_member_credentials(
+            await access.set_member_credentials(
                 profile_id, str(raw.get("id_number", "")), str(raw.get("password", ""))
             )
         except ValidationError as exc:
@@ -690,33 +929,36 @@ def create_app(
                 else "error.cred_unwritable"
             )
             return profiles_error(request, t(key), open_form=profile_id)
-        return redirect("/profiles", "cred_saved")
+        return redirect("/profiles", "cred_saved", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/credentials/remove")
     async def profile_credentials_remove(request: Request, profile_id: int) -> Response:
         try:
-            await service.remove_member_credentials(profile_id)
+            await access_of(request).remove_member_credentials(profile_id)
         except ValidationError:
-            return profiles_error(request, request_t(request)("error.cred_unwritable"))
-        return redirect("/profiles", "cred_removed")
+            return profiles_error(
+                request, request_t(request)("error.cred_unwritable"), focus=profile_id
+            )
+        return redirect("/profiles", "cred_removed", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/member/test")
     async def profile_login_test(request: Request, profile_id: int) -> Response:
-        service.get_profile(profile_id)
         try:
-            outcome = await service.verify_member_login(profile_id)
+            outcome = await access_of(request).verify_member_login(profile_id)
         except ValidationError:
-            return profiles_error(request, request_t(request)("error.cred_test_unavailable"))
-        return redirect("/profiles", f"login_{outcome}")
+            return profiles_error(
+                request, request_t(request)("error.cred_test_unavailable"), focus=profile_id
+            )
+        return redirect("/profiles", f"login_{outcome}", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/member/reset")
-    async def profile_member_reset(profile_id: int) -> Response:
-        await service.reset_member_login(profile_id)
-        return redirect("/profiles", "member_reset")
+    async def profile_member_reset(request: Request, profile_id: int) -> Response:
+        await access_of(request).reset_member_login(profile_id)
+        return redirect("/profiles", "member_reset", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/delete")
-    async def profile_delete(profile_id: int) -> Response:
-        service.delete_profile(profile_id)
+    async def profile_delete(request: Request, profile_id: int) -> Response:
+        access_of(request).delete_profile(profile_id)
         return redirect("/profiles", "profile_deleted")
 
     # ------------------------------------------------- notification destinations
@@ -730,14 +972,15 @@ def create_app(
 
     @app.post("/profiles/{profile_id}/channels")
     async def destination_create(request: Request, profile_id: int) -> Response:
-        service.get_profile(profile_id)
+        access = access_of(request)
+        access.profile(profile_id)
         raw = await request.form()
         language = str(raw.get("language", DEFAULT_LANGUAGE))
         t = request_t(request)
         if language not in LANGUAGES:
             return profiles_error(request, t("error.language_invalid"), open_dest=profile_id)
         try:
-            service.create_channel(
+            access.create_channel(
                 profile_id,
                 str(raw.get("kind", "")),
                 str(raw.get("target", "")),
@@ -745,56 +988,50 @@ def create_app(
             )
         except ValidationError as exc:
             return profiles_error(request, destination_error(exc, t), open_dest=profile_id)
-        return redirect("/profiles", "dest_added")
-
-    def own_channel(profile_id: int, channel_id: int) -> Any:
-        channel = service.get_channel(channel_id)
-        if channel.profile_id != profile_id:
-            raise NotFoundError(f"Channel {channel_id} not found")
-        return channel
+        return redirect("/profiles", "dest_added", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/channels/{channel_id}/delete")
-    async def destination_delete(profile_id: int, channel_id: int) -> Response:
-        own_channel(profile_id, channel_id)
-        service.delete_channel(channel_id)
-        return redirect("/profiles", "dest_removed")
+    async def destination_delete(request: Request, profile_id: int, channel_id: int) -> Response:
+        access_of(request).delete_channel(profile_id, channel_id)
+        return redirect("/profiles", "dest_removed", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/channels/{channel_id}/toggle")
     async def destination_toggle(request: Request, profile_id: int, channel_id: int) -> Response:
-        own_channel(profile_id, channel_id)
         enable = (await request.form()).get("enabled") == "1"
-        service.set_channel_enabled(channel_id, enable)
-        return redirect("/profiles", "dest_enabled" if enable else "dest_disabled")
+        access_of(request).set_channel_enabled(profile_id, channel_id, enable)
+        return redirect(
+            "/profiles", "dest_enabled" if enable else "dest_disabled", profile=profile_id
+        )
 
     @app.post("/profiles/{profile_id}/channels/{channel_id}/test")
-    async def destination_test(profile_id: int, channel_id: int) -> Response:
-        channel = own_channel(profile_id, channel_id)
+    async def destination_test(request: Request, profile_id: int, channel_id: int) -> Response:
+        channel = access_of(request).channel(profile_id, channel_id)
         notifier = notifiers.get(channel.kind)
         if notifier is None:
-            return redirect("/profiles", "test_unconfigured")
+            return redirect("/profiles", "test_unconfigured", profile=profile_id)
         try:
             await notifier.send(channel.target, render_test_notification(channel.language))
         except Exception as exc:  # noqa: BLE001 - never echo details (they may hold the target)
             logger.warning("test message to channel %s failed (%s)", channel_id, type(exc).__name__)
-            return redirect("/profiles", "test_failed")
-        return redirect("/profiles", "test_ok")
+            return redirect("/profiles", "test_failed", profile=profile_id)
+        return redirect("/profiles", "test_ok", profile=profile_id)
 
     @app.post("/profiles/{profile_id}/telegram/connect")
     async def telegram_connect(request: Request, profile_id: int) -> Response:
-        service.get_profile(profile_id)
+        access_of(request).profile(profile_id)
         t = request_t(request)
         if telegram_linker is None:
-            return profiles_error(request, t("error.tg_unconfigured"))
+            return profiles_error(request, t("error.tg_unconfigured"), focus=profile_id)
         try:
             await telegram_linker.create(profile_id, pick_language(request))
         except Exception as exc:  # noqa: BLE001 - shown as a localized message, never a 500
             logger.warning("telegram link could not be created (%s)", type(exc).__name__)
-            return profiles_error(request, t("error.tg_unavailable"))
-        return redirect("/profiles", "tg_pending")
+            return profiles_error(request, t("error.tg_unavailable"), focus=profile_id)
+        return redirect("/profiles", "tg_pending", profile=profile_id)
 
     @app.get("/profiles/{profile_id}/telegram/status")
-    async def telegram_status(profile_id: int) -> JSONResponse:
-        service.get_profile(profile_id)
+    async def telegram_status(request: Request, profile_id: int) -> JSONResponse:
+        access_of(request).profile(profile_id)
         if telegram_linker is None:
             return JSONResponse({"pending": False, "linked": False, "conflict": False})
         return JSONResponse(telegram_linker.status(profile_id))

@@ -62,6 +62,7 @@ ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("profiles", "member_login_blocked", "BOOLEAN NOT NULL DEFAULT 0"),
     ("profiles", "member_last_error", "VARCHAR(300)"),
     ("profiles", "credentials_saved_at", "DATETIME"),
+    ("profiles", "owner", "VARCHAR(64)"),
     ("watches", "detail_fail_count", "INTEGER NOT NULL DEFAULT 0"),
     ("watches", "detail_last_error", "VARCHAR(300)"),
 )
@@ -136,6 +137,13 @@ def _migrate_channels_to_profiles(connection) -> bool:  # type: ignore[no-untype
     return changed
 
 
+# Indexes that a table created before the column existed does not have (``create_all`` does not
+# add indexes to existing tables).
+ADDED_INDEXES: tuple[tuple[str, str, str], ...] = (
+    ("ix_profiles_owner", "profiles", "owner"),
+)
+
+
 def migrate(engine: Engine) -> list[str]:
     """Add the columns of ``ADDED_COLUMNS`` that an older database file lacks.
 
@@ -154,6 +162,11 @@ def migrate(engine: Engine) -> list[str]:
                 connection.execute(text(BACKFILLS[(table, column)]))
         if _migrate_channels_to_profiles(connection):
             added.append("channels.profile_id")
+        for index, table, column in ADDED_INDEXES:
+            if connection.execute(text(f'PRAGMA table_info("{table}")')).fetchall():
+                connection.execute(
+                    text(f'CREATE INDEX IF NOT EXISTS "{index}" ON "{table}" ("{column}")')
+                )
     return added
 
 

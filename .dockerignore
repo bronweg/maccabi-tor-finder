@@ -12,3 +12,5 @@ secrets/
 *.har
 .env
 har-capture/
+data/
+.github/

@@ -12,7 +12,7 @@ import inspect
 import logging
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -43,6 +43,7 @@ from tor_finder.core.models import (
     ChannelKind,
     Finding,
     Profile,
+    ProfileShare,
     Watch,
     WatchStatus,
     WatchVisitType,
@@ -61,6 +62,28 @@ CATALOG_PROVIDER = "public"
 # Letters, digits, dash, underscore, dot; no path separators; must not start with a dot
 # (which also rules out "." and ".."). The name is only ever a Docker secret file name.
 SECRET_NAME_PATTERN = re.compile(r"(?!\.)[A-Za-z0-9._-]{1,100}")
+
+
+# User names as they come from the identity provider: 1 to 64 of letters, digits and . _ - @
+USERNAME_PATTERN = re.compile(r"[A-Za-z0-9._@-]{1,64}")
+
+
+def normalize_username(value: str | None) -> str | None:
+    """Lower-cased user name, or ``None`` if it is not a valid one."""
+    text = (value or "").strip()
+    if USERNAME_PATTERN.fullmatch(text) is None:
+        return None
+    return text.lower()
+
+
+def _checked_owner(value: str | None) -> str | None:
+    """Blank means "no owner"; anything else must be a valid user name (returned lower-cased)."""
+    if not (value or "").strip():
+        return None
+    name = normalize_username(value)
+    if name is None:
+        raise ValidationError("invalid user name")
+    return name
 
 
 class ServiceError(Exception):
@@ -294,11 +317,14 @@ class Service:
         with self._sf() as s:
             return _get(s, Profile, profile_id)
 
-    def create_profile(self, name: str, credentials_secret: str | None = None) -> Profile:
+    def create_profile(
+        self, name: str, credentials_secret: str | None = None, owner: str | None = None
+    ) -> Profile:
         name = _require_text(name, "name")
         credentials_secret = self._checked_secret_name(credentials_secret)
+        owner = _checked_owner(owner)
         with self._sf() as s:
-            profile = Profile(name=name, credentials_secret=credentials_secret)
+            profile = Profile(name=name, credentials_secret=credentials_secret, owner=owner)
             s.add(profile)
             s.commit()
             return profile
@@ -314,6 +340,71 @@ class Service:
             profile.credentials_secret = credentials_secret
             s.commit()
             return profile
+
+    def set_profile_owner(self, profile_id: int, owner: str | None) -> Profile:
+        """Set or clear (blank) the owner; the name is validated and stored lower-cased."""
+        owner = _checked_owner(owner)
+        with self._sf() as s:
+            profile = _get(s, Profile, profile_id)
+            profile.owner = owner
+            s.commit()
+            return profile
+
+    # --------------------------------------------------------------- sharing
+
+    def shared_profile_ids(self, username: str | None) -> set[int]:
+        """Ids of the profiles shared with ``username`` (view access)."""
+        if not username:
+            return set()
+        with self._sf() as s:
+            return set(
+                s.scalars(select(ProfileShare.profile_id).where(ProfileShare.username == username))
+            )
+
+    def list_shares(self, profile_id: int) -> list[str]:
+        with self._sf() as s:
+            _get(s, Profile, profile_id)
+            return list(
+                s.scalars(
+                    select(ProfileShare.username)
+                    .where(ProfileShare.profile_id == profile_id)
+                    .order_by(ProfileShare.username)
+                )
+            )
+
+    def add_share(self, profile_id: int, username: str) -> str:
+        """Grant view access. Returns the normalised name."""
+        name = normalize_username(username)
+        if name is None:
+            raise ValidationError("invalid user name")
+        with self._sf() as s:
+            profile = _get(s, Profile, profile_id)
+            if profile.owner == name:
+                raise ValidationError("the owner already has access")
+            if s.get(ProfileShare, (profile_id, name)) is not None:
+                raise ValidationError("already shared with that user")
+            s.add(ProfileShare(profile_id=profile_id, username=name))
+            s.commit()
+        logger.info("profile %s: sharing added", profile_id)
+        return name
+
+    def remove_share(self, profile_id: int, username: str) -> None:
+        name = normalize_username(username)
+        with self._sf() as s:
+            _get(s, Profile, profile_id)
+            share = s.get(ProfileShare, (profile_id, name)) if name else None
+            if share is None:
+                raise NotFoundError("share not found")
+            s.delete(share)
+            s.commit()
+        logger.info("profile %s: sharing removed", profile_id)
+
+    def known_users(self) -> list[str]:
+        """Distinct owners of profiles and share targets: the people the app has heard of."""
+        with self._sf() as s:
+            names = set(s.scalars(select(Profile.owner).where(Profile.owner.is_not(None))))
+            names |= set(s.scalars(select(ProfileShare.username)))
+            return sorted(names)
 
     def _checked_secret_name(self, value: str | None) -> str | None:
         """Format check plus "the credentials file exists". Never echoes the value."""
@@ -428,12 +519,20 @@ class Service:
 
     # -------------------------------------------------------------- watches
 
-    def list_watches(self, profile_id: int | None = None) -> list[Watch]:
+    def list_watches(
+        self, profile_id: int | None = None, *, profile_ids: Collection[int] | None = None
+    ) -> list[Watch]:
         with self._sf() as s:
             query = select(Watch).order_by(Watch.id)
             if profile_id is not None:
                 query = query.where(Watch.profile_id == profile_id)
+            if profile_ids is not None:
+                query = query.where(Watch.profile_id.in_(list(profile_ids)))
             return list(s.scalars(query).unique())
+
+    def get_watch_or_none(self, watch_id: int) -> Watch | None:
+        with self._sf() as s:
+            return s.get(Watch, watch_id)
 
     def get_watch(self, watch_id: int) -> Watch:
         with self._sf() as s:
@@ -497,6 +596,7 @@ class Service:
         limit: int = 100,
         *,
         state: str = "all",
+        profile_ids: Collection[int] | None = None,
     ) -> list[Finding]:
         """Findings of one state: ``"open"`` (available at the last check), ``"gone"`` or ``"all"``.
 
@@ -511,22 +611,27 @@ class Service:
                 query = select(Finding).where(Finding.gone_at.is_(None))
                 if watch_id is not None:
                     query = query.where(Finding.watch_id == watch_id)
+                query = _of_profiles(query, profile_ids)
                 query = query.order_by(Finding.slot.asc(), Finding.id.asc()).limit(limit)
                 result.extend(s.scalars(query))
             if state in ("gone", "all") and len(result) < limit:
                 query = select(Finding).where(Finding.gone_at.is_not(None))
                 if watch_id is not None:
                     query = query.where(Finding.watch_id == watch_id)
+                query = _of_profiles(query, profile_ids)
                 query = query.order_by(Finding.gone_at.desc(), Finding.id.desc())
                 result.extend(s.scalars(query.limit(limit - len(result))))
             return result
 
-    def count_findings(self, watch_id: int | None = None) -> dict[str, int]:
+    def count_findings(
+        self, watch_id: int | None = None, *, profile_ids: Collection[int] | None = None
+    ) -> dict[str, int]:
         """Number of findings per filter: ``{"open": n, "gone": n, "all": n}``."""
         with self._sf() as s:
             query = select(func.count()).select_from(Finding)
             if watch_id is not None:
                 query = query.where(Finding.watch_id == watch_id)
+            query = _of_profiles(query, profile_ids)
             open_count = s.scalar(query.where(Finding.gone_at.is_(None))) or 0
             gone_count = s.scalar(query.where(Finding.gone_at.is_not(None))) or 0
             return {"open": open_count, "gone": gone_count, "all": open_count + gone_count}
@@ -572,6 +677,14 @@ class Service:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def _of_profiles(query: Any, profile_ids: Collection[int] | None) -> Any:
+    """Restrict a findings query to the watches of the given profiles (None = no restriction)."""
+    if profile_ids is None:
+        return query
+    watch_ids = select(Watch.id).where(Watch.profile_id.in_(list(profile_ids)))
+    return query.where(Finding.watch_id.in_(watch_ids))
 
 
 def _get[T](session: Session, model: type[T], object_id: int) -> T:

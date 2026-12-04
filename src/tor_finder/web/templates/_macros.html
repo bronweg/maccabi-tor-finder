@@ -6,6 +6,17 @@
 {%- endif -%}
 {%- endmacro %}
 
+{# m = (kind, owner): "shared by X", "owner X" or "no owner" #}
+{% macro owner_label(m) -%}
+{%- if m[0] == 'shared_by' %}{{ t('marker.shared_by') }}{% elif m[0] == 'owner' %}{{ t('marker.owner') }}{% else %}{{ t('marker.no_owner') }}{% endif -%}
+{%- if m[1] %} <bdi dir="ltr">{{ m[1] }}</bdi>{% endif -%}
+{%- endmacro %}
+
+{% macro owner_mark(profile_id) -%}
+{%- set m = marks.get(profile_id) -%}
+{%- if m %}<div class="small muted owner-mark">{{ owner_label(m) }}</div>{% endif -%}
+{%- endmacro %}
+
 {% macro findings_table(findings, labels) %}
 <div class="scroll">
 <table>
@@ -16,7 +27,7 @@
 <tbody>
 {% for f in findings %}
 <tr class="{{ 'gone' if f.gone_at }}">
-  <td dir="auto" class="c-watch" data-label="{{ t('col.watch') }}">{{ labels.get(f.watch_id, '—') }}</td>
+  <td class="c-watch" data-label="{{ t('col.watch') }}"><span dir="auto">{{ labels.get(f.watch_id, '—') }}</span>{{ owner_mark(watch_profile.get(f.watch_id)) }}</td>
   <td dir="auto" class="c-doctor" data-label="{{ t('col.doctor') }}">{{ f.doctor_name }}</td>
   <td dir="auto" class="c-city" data-label="{{ t('col.city') }}">{{ f.city }}</td>
   <td dir="auto" class="c-address" data-label="{{ t('col.address') }}">{{ f.address }}</td>

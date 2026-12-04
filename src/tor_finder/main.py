@@ -62,6 +62,27 @@ def build_detail_providers() -> dict[str, SlotDetailProvider]:
 
 def build_app(env: Mapping[str, str] | None = None) -> FastAPI:
     env = os.environ if env is None else env
+    # Identity settings are checked first: a bad value must stop the start before anything opens.
+    auth_mode = security.parse_auth_mode(env.get("TOR_FINDER_AUTH"))
+    trusted = security.parse_trusted_proxies(env.get("TOR_FINDER_TRUSTED_PROXIES"))
+    security.validate_auth_config(auth_mode, trusted)
+    admin_groups = security.parse_admin_groups(env.get("TOR_FINDER_ADMIN_GROUPS"))
+    dev_identity = security.parse_dev_identity(env.get("TOR_FINDER_DEV_IDENTITY"), admin_groups)
+    if dev_identity is not None and auth_mode != security.AUTH_NONE:
+        logger.warning("TOR_FINDER_DEV_IDENTITY is ignored: it is only honoured with TOR_FINDER_AUTH=none")
+        dev_identity = None
+    if auth_mode == security.AUTH_FORWARD:
+        logger.info("authentication: identity is taken from the trusted proxy (forward)")
+    elif dev_identity is not None:
+        logger.warning(
+            "TOR_FINDER_DEV_IDENTITY is active: the app behaves as if a user were logged in "
+            "(full access control), but there is NO authentication; for local testing only"
+        )
+    else:
+        logger.info(
+            "authentication is off (TOR_FINDER_AUTH=none): everyone is an administrator; "
+            "do not expose this instance"
+        )
     session_factory = open_database(env.get("TOR_FINDER_DB", DEFAULT_DB))
     provider = PublicProvider()
     providers = {"public": provider}
@@ -104,7 +125,6 @@ def build_app(env: Mapping[str, str] | None = None) -> FastAPI:
             logger.info("engine stopped")
 
     form_mode = security.parse_form_mode(env.get("TOR_FINDER_CREDENTIALS_FORM"))
-    trusted = security.parse_trusted_proxies(env.get("TOR_FINDER_TRUSTED_PROXIES"))
     if form_mode == security.FORM_INSECURE:
         logger.warning(
             "credentials form is enabled over plain HTTP (TOR_FINDER_CREDENTIALS_FORM=insecure): "
@@ -117,16 +137,23 @@ def build_app(env: Mapping[str, str] | None = None) -> FastAPI:
         credentials_form=form_mode,
         trusted_proxies=trusted,
         telegram_linker=linker,
+        auth_mode=auth_mode,
+        admin_groups=admin_groups,
+        dev_identity=dev_identity,
     )
 
 
 def main() -> None:
     configure_logging()
+    try:
+        app = build_app()
+    except security.ConfigError as exc:
+        sys.exit(f"tor-finder: configuration error: {exc}")
     host = os.environ.get("TOR_FINDER_HOST", DEFAULT_HOST)
     port = int(os.environ.get("TOR_FINDER_PORT", DEFAULT_PORT))
     # proxy_headers=False: forwarded headers are interpreted by the app itself, and only from the
     # peers in TOR_FINDER_TRUSTED_PROXIES (uvicorn would trust 127.0.0.1 and rewrite the peer).
-    uvicorn.run(build_app(), host=host, port=port, log_config=None, proxy_headers=False)
+    uvicorn.run(app, host=host, port=port, log_config=None, proxy_headers=False)
 
 
 if __name__ == "__main__":

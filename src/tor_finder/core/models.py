@@ -68,6 +68,9 @@ class Profile(Base):
     member_last_error: Mapped[str | None] = mapped_column(String(300), default=None)
     # When the application last wrote this profile's credentials file (None for an external file).
     credentials_saved_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
+    # User name (lower-cased, see core.access.normalize_username) of the person who owns this
+    # profile; None = nobody (visible to administrators only). Used only for access control.
+    owner: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
 
     watches: Mapped[list[Watch]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
@@ -79,6 +82,23 @@ class Profile(Base):
         lazy="selectin",
         order_by="Channel.id",
     )
+    # People other than the owner who may see this profile's watches and findings (read-only).
+    shares: Mapped[list[ProfileShare]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan", lazy="select"
+    )
+
+
+class ProfileShare(Base):
+    """View access to one profile's watches and findings for a named user."""
+
+    __tablename__ = "profile_shares"
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    username: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)  # lower-cased
+
+    profile: Mapped[Profile] = relationship(back_populates="shares")
 
 
 class Channel(Base):

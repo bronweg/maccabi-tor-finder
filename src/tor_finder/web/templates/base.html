@@ -9,6 +9,7 @@
 <body>
 <header class="top">
   <strong class="brand">{{ t('app.name') }}</strong>
+  {% if viewer.username %}<span class="who" title="{{ t('auth.signed_in_as') }}"><span class="visually-hidden">{{ t('auth.signed_in_as') }}</span> <bdi dir="ltr">{{ viewer.username }}</bdi></span>{% endif %}
   <nav>
     <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>{{ t('nav.home') }}</a>
     <a href="/watches" {% if path.startswith('/watches') %}aria-current="page"{% endif %}>{{ t('nav.watches') }}</a>
@@ -22,6 +23,7 @@
     {% endfor %}
   </form>
 </header>
+{% if auth_off %}<p class="auth-banner" role="note">{{ t('auth.off_banner') }}</p>{% endif %}
 <main>
 {% if notice %}<p class="flash ok" role="status">{{ notice }}</p>{% endif %}
 {% if error %}<p class="flash err" role="alert">{{ error }}</p>{% endif %}

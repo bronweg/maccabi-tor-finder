@@ -8,3 +8,4 @@ secrets/*
 .env
 har-capture/
 data/
+.idea/

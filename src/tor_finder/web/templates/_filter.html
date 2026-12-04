@@ -1,0 +1,10 @@
+{# The profile filter: links with ?profile=, shown when there is something to choose from. #}
+{% if scope.show %}
+<nav class="filters profile-filter" aria-label="{{ t('filter.aria') }}">
+  {% for o in scope.options %}
+  <a class="btn{{ ' chip-name' if o.kind == 'profile' }}" href="{{ o.href }}"{% if o.current %} aria-current="page"{% endif %}{% if o.kind == 'profile' %} title="{{ o.name }}"{% endif %}>
+    {%- if o.kind == 'mine' %}{{ t('filter.mine') }}{% elif o.kind == 'all' %}{{ t('filter.all') }}{% else %}<bdi dir="auto">{{ o.name }}</bdi>{% endif -%}
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}

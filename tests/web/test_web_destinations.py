@@ -14,7 +14,7 @@ LANGS = sorted(LANGUAGES)
 def start(env, profile_id=1):
     """Press "Connect Telegram" and return the code shown on the page."""
     r = env.client.post(f"/profiles/{profile_id}/telegram/connect")
-    assert r.status_code == 303 and r.headers["location"] == "/profiles?notice=tg_pending"
+    assert r.status_code == 303 and r.headers["location"] == "/profiles?notice=tg_pending&profile=1"
     page = env.client.get("/profiles").text
     code = re.search(r"/start ([A-Za-z0-9_-]{20,})", page).group(1)
     return code, page
@@ -152,7 +152,7 @@ def test_warning_texts_in_every_language(env, lang):
 def test_profile_page_destination_markup_for_the_phone_layout(env):
     _, _, _ = env.seed()
     page = env.client.get("/profiles").text
-    assert re.search(r'<td data-label="[^"]+" class="c-notify">.*<ul class="dests">', page, re.DOTALL)
+    assert re.search(r'<section class="p-sec p-notify">.*<ul class="dests">', page, re.DOTALL)
     assert page.count("<details") >= 1  # add destination (+ set login when allowed)
     assert 'name="target"' in page and 'autocapitalize="none"' in page
 

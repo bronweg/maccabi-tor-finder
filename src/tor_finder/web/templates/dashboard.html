@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import findings_table, cities_list with context %}
+{% from "_macros.html" import findings_table, cities_list, owner_mark with context %}
 {% block title %}{{ t('page.dashboard') }} · {{ t('app.name') }}{% endblock %}
 {% block content %}
 <h1>{{ t('dash.heading') }}</h1>
-<p><a class="btn" href="/watches/new">{{ t('btn.new_watch') }}</a></p>
+{% if can_create %}<p><a class="btn" href="/watches/new">{{ t('btn.new_watch') }}</a></p>
+{% else %}<p class="flash" role="note">{{ t('dash.no_profiles') }} <a href="/profiles">{{ t('nav.profiles') }}</a></p>{% endif %}
+{% include "_filter.html" %}
 <div class="scroll">
 <table>
 <thead><tr>
@@ -12,9 +14,12 @@
 </tr></thead>
 <tbody>
 {% for w in watches %}
+{% set can = roles.get(w.profile_id) == 'manage' %}
 <tr class="{{ 'off' if not w.enabled }}">
-  <td dir="auto" class="c-profile" data-label="{{ t('col.profile') }}">{{ w.profile.name }}
-    {% if dest_counts.get(w.profile_id, 0) == 0 %}<div class="small bad">{{ t('dash.dest_none') }} <a href="/profiles">{{ t('nav.profiles') }}</a></div>
+  <td class="c-profile" data-label="{{ t('col.profile') }}"><span dir="auto">{{ w.profile.name }}</span>
+    {{ owner_mark(w.profile_id) }}
+    {% if not can %}
+    {% elif dest_counts.get(w.profile_id, 0) == 0 %}<div class="small bad">{{ t('dash.dest_none') }} <a href="/profiles">{{ t('nav.profiles') }}</a></div>
     {% else %}<div class="small muted">{{ t('dash.dest_count', count=dest_counts[w.profile_id]) }}</div>{% endif %}</td>
   <td dir="auto" class="c-specialty" data-label="{{ t('col.specialty') }}">{{ w.specialty_name }}</td>
   <td data-label="{{ t('col.mode') }}">{{ t('mode.hybrid') if w.provider == hybrid_provider else t('mode.public') }}</td>
@@ -31,7 +36,7 @@
       {% if w.enabled %}<div class="small">{{ t('dash.next_check') }} <bdi dir="ltr">{{ w.next_check_at | dt }}</bdi></div>{% endif %}
     {% endif %}
     {% if w.provider == hybrid_provider %}
-      {% if w.profile.member_login_blocked %}
+      {% if can and w.profile.member_login_blocked %}
       <div class="small bad">{{ t('dash.member_blocked') }} <a href="/profiles">{{ t('nav.profiles') }}</a></div>
       {% endif %}
       {% if w.detail_last_error %}
@@ -41,6 +46,7 @@
   </td>
   <td class="nowrap" data-label="{{ t('col.last_check') }}"><bdi dir="ltr">{{ w.last_checked_at | dt }}</bdi></td>
   <td class="actions">
+    {% if can %}
     <form method="post" action="/watches/{{ w.id }}/toggle">
       <input type="hidden" name="enabled" value="{{ '0' if w.enabled else '1' }}">
       <button>{{ t('btn.disable') if w.enabled else t('btn.enable') }}</button>
@@ -50,6 +56,7 @@
     <form method="post" action="/watches/{{ w.id }}/reset"><button>{{ t('btn.reset') }}</button></form>
     {% endif %}
     <a class="btn" href="/watches/{{ w.id }}/edit">{{ t('btn.edit') }}</a>
+    {% endif %}
   </td>
 </tr>
 {% else %}

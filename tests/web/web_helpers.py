@@ -23,6 +23,7 @@ from tor_finder.core.service import Service
 from tor_finder.core.telegram_link import TelegramLinker
 from tor_finder.i18n import translate
 from tor_finder.web.app import create_app
+from tor_finder.web.security import parse_dev_identity, parse_trusted_proxies
 
 
 def tr(key: str, lang: str = "en", **params: object) -> str:
@@ -147,6 +148,9 @@ class WebEnv:
         client: tuple[str, int] = ("testclient", 50000),
         verifying: bool = False,
         with_telegram: bool = True,
+        auth: str = "none",
+        admin_groups: tuple[str, ...] = ("admins",),
+        dev_identity: str | None = None,
     ) -> None:
         sf = open_database(tmp_path / "t.db")
         self.sf = sf
@@ -181,8 +185,20 @@ class WebEnv:
             credentials_form=credentials_form,
             trusted_proxies=trusted_proxies,
             telegram_linker=self.linker,
+            auth_mode=auth,
+            admin_groups=admin_groups,
+            dev_identity=parse_dev_identity(dev_identity, admin_groups),
         )
         self.client = TestClient(self.app, follow_redirects=False, client=client)
+
+    def as_user(self, username: str | None, groups: str = "") -> None:
+        """Send ``Remote-User`` / ``Remote-Groups`` with every later request of this client."""
+        for header in ("Remote-User", "Remote-Groups"):
+            self.client.headers.pop(header, None)
+        if username is not None:
+            self.client.headers["Remote-User"] = username
+            if groups:
+                self.client.headers["Remote-Groups"] = groups
 
     def secret(self, name: str) -> None:
         """Create a credentials file (content is irrelevant: the service never reads it)."""
@@ -222,3 +238,17 @@ class WebEnv:
         response = self.client.post("/watches", data=form)
         assert response.status_code == 303, response.text
         return profile, channel, self.service.list_watches()[0]
+
+
+PROXY = ("10.0.0.5", 50000)  # the authenticating reverse proxy in forward-mode tests
+
+
+def forward_env(tmp_path, **kwargs) -> WebEnv:
+    """An app in ``forward`` mode whose test client connects from the trusted proxy."""
+    return WebEnv(
+        tmp_path,
+        auth="forward",
+        trusted_proxies=parse_trusted_proxies("10.0.0.0/8"),
+        client=PROXY,
+        **kwargs,
+    )

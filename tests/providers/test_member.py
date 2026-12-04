@@ -2137,3 +2137,86 @@ async def test_answers_count_toward_the_limit_of_three(provider, fac):
     with pytest.raises(member.OptionsStepError, match="at most 3"):
         await provider.fetch_slots("owner", make_offer())
     assert len(fac.sessions[0].dialogs) == 3
+
+
+# -- verify_login ---------------------------------------------------------------------
+
+
+async def test_verify_login_logs_in_once_and_requests_nothing_else(provider, fac):
+    assert await provider.verify_login("owner") is None
+    assert fac.logins == 1
+    session = fac.sessions[0]
+    assert session.logged_in and not session.closed
+    assert session.fetches == 0 and session.dialogs == [] and session.appointment_calls == []
+    assert fac.router_urls == []
+
+
+async def test_verify_login_reuses_the_session(provider, fac):
+    await provider.verify_login("owner")
+    await provider.verify_login("owner")
+    assert fac.logins == 1 and len(fac.sessions) == 1
+
+
+async def test_verify_login_then_fetch_slots_logs_in_once(provider, fac):
+    await provider.verify_login("owner")
+    await provider.fetch_slots("owner", make_offer())
+    assert fac.logins == 1 and len(fac.sessions) == 1
+    assert fac.sessions[0].fetches == 1
+
+
+async def test_verify_login_rejected_locks_out_until_reset(provider, fac):
+    fac.login_errors = [ProviderAuthError("login rejected by the portal")]
+    with pytest.raises(ProviderAuthError):
+        await provider.verify_login("owner")
+    assert fac.sessions[0].closed
+    with pytest.raises(ProviderAuthError, match="locked"):
+        await provider.verify_login("owner")
+    with pytest.raises(ProviderAuthError, match="locked"):
+        await provider.fetch_slots("owner", make_offer())
+    assert fac.logins == 1
+    provider.reset("owner")
+    await provider.verify_login("owner")
+    assert fac.logins == 2
+
+
+async def test_verify_login_enforces_min_interval_with_retry_after(provider, fac, clock):
+    await provider.verify_login("owner")
+    await provider._drop_session("owner", provider._entries["owner"])
+    clock.t += 100
+    with pytest.raises(ProviderError, match="rate-limited") as info:
+        await provider.verify_login("owner")
+    assert not isinstance(info.value, ProviderAuthError)
+    assert info.value.retry_after == 501
+    assert fac.logins == 1
+    clock.t += 501
+    await provider.verify_login("owner")
+    assert fac.logins == 2
+
+
+async def test_verify_login_missing_credentials_does_not_lock_out(provider, fac, secrets):
+    with pytest.raises(ProviderAuthError, match="not found"):
+        await provider.verify_login("absent")
+    assert fac.logins == 0 and fac.sessions == []
+    assert not provider._book.is_locked("absent")
+    (secrets / "absent").write_text(f"{SECRET_ID}\n{SECRET_PW}\n", encoding="utf-8")
+    await provider.verify_login("absent")
+    assert fac.logins == 1
+
+
+async def test_verify_login_leaks_no_credentials(provider, fac, secrets, caplog):
+    (secrets / "bad").write_text("not-an-id\n", encoding="utf-8")
+    fac.login_errors = [None, ProviderAuthError("login rejected by the portal")]
+    errors = []
+    with caplog.at_level(logging.DEBUG):
+        await provider.verify_login("owner")
+        for ref in ("bad", "absent", "../owner"):
+            with pytest.raises(ProviderAuthError) as info:
+                await provider.verify_login(ref)
+            errors.append(str(info.value))
+        provider.reset("owner")
+        await provider._drop_session("owner", provider._entries["owner"])
+        with pytest.raises(ProviderAuthError) as info:
+            await provider.verify_login("owner")
+        errors.append(str(info.value))
+    for text in (*errors, caplog.text):
+        assert SECRET_PW not in text and SECRET_ID not in text and "not-an-id" not in text
