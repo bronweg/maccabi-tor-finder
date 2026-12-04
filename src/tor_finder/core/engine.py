@@ -31,6 +31,7 @@ from tor_finder.core.decision import (
     NewFinding,
     StateKey,
     decide,
+    filter_offers_by_doctors,
     state_key,
 )
 from tor_finder.core.messages import (
@@ -172,7 +173,7 @@ class Engine:
         # Any failing city fails the whole run: no partial results are used.
         for city in watch.cities:
             offers.extend(await provider.search(watch.specialty_code, city["code"]))
-        return offers
+        return filter_offers_by_doctors(offers, [d["id"] for d in watch.doctors or []])
 
     async def _handle_success(
         self, session: Session, watch: Watch, offers: list[Offer], now: datetime

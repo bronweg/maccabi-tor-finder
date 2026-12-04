@@ -3,7 +3,12 @@ from datetime import date, datetime
 from core_helpers import offer
 
 from tor_finder.contracts import VisitType
-from tor_finder.core.decision import DoctorSnapshot, decide
+from tor_finder.core.decision import (
+    DoctorSnapshot,
+    decide,
+    employee_number,
+    filter_offers_by_doctors,
+)
 
 KEY = ("d1", "clinic")
 
@@ -113,3 +118,28 @@ def test_sorted_by_slot_then_city_priority():
     assert [f.offer.doctor_id for f in r.new_findings] == ["d4", "d3", "d2", "d1"]
     r = run(offers, cities=("B", "A"))
     assert [f.offer.doctor_id for f in r.new_findings] == ["d4", "d2", "d3", "d1"]
+
+
+# ---- doctor filter -------------------------------------------------------------------------
+
+
+def test_employee_number_prefers_refs_then_the_part_of_doctor_id_before_the_dash():
+    assert employee_number(offer("900-61", employee_id="777")) == "777"
+    assert employee_number(offer("900-61")) == "900"
+    assert employee_number(offer("900-61-7")) == "900"
+    assert employee_number(offer("900")) == "900"
+
+
+def test_filter_keeps_every_clinic_of_the_chosen_doctor_and_nothing_else():
+    a1, a2 = offer("900-1", city_code="A"), offer("900-2", city_code="B")
+    b = offer("901-1")
+    c = offer("x-9", employee_id="902")
+    assert filter_offers_by_doctors([a1, b, a2, c], ["900"]) == [a1, a2]
+    assert filter_offers_by_doctors([a1, b, a2, c], ["902", "901"]) == [b, c]
+    assert filter_offers_by_doctors([a1, b], ["999"]) == []
+
+
+def test_filter_with_no_doctors_keeps_everything_in_order():
+    offers = [offer("900-1"), offer("901-1")]
+    assert filter_offers_by_doctors(offers, []) == offers
+    assert filter_offers_by_doctors(iter(offers), ()) == offers

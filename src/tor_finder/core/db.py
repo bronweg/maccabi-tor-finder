@@ -65,6 +65,7 @@ ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("profiles", "owner", "VARCHAR(64)"),
     ("watches", "detail_fail_count", "INTEGER NOT NULL DEFAULT 0"),
     ("watches", "detail_last_error", "VARCHAR(300)"),
+    ("watches", "doctors", "JSON NOT NULL DEFAULT '[]'"),
 )
 
 

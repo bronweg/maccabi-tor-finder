@@ -31,7 +31,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from tor_finder.contracts import City, Notifier
+from tor_finder.contracts import City, Notifier, ProviderError
 from tor_finder.core.access import (
     ANONYMOUS_ADMIN,
     MANAGE,
@@ -50,12 +50,15 @@ from tor_finder.core.models import (
     WatchVisitType,
 )
 from tor_finder.core.service import (
+    DOCTOR_NAME_MAX,
     FINDING_STATES,
+    MAX_DOCTORS,
     NotFoundError,
     Service,
     ServiceError,
     ValidationError,
     WatchData,
+    WatchDoctor,
 )
 from tor_finder.i18n import (
     DEFAULT_LANGUAGE,
@@ -120,6 +123,7 @@ DESTINATION_ERRORS = (
     (re.compile(r"target must not be empty"), "error.dest_empty"),
     (re.compile(r"unknown channel kind"), "error.dest_kind"),
 )
+MAX_DOCTOR_CITIES = 10  # cities one "Load doctors" request may cover
 LANG_COOKIE = "lang"
 FILTER_PARAM = "show"  # ?show=mine|all|<profile id> (not "profile": that names a notice's profile)
 FILTER_COOKIE = "pf"  # profile filter: "mine", "all" or a profile id; nothing personal
@@ -138,6 +142,9 @@ SERVICE_ERRORS = (
     (re.compile(r"invalid user name"), "error.user_invalid"),
     (re.compile(r"owner already has access"), "error.share_owner"),
     (re.compile(r"already shared"), "error.share_duplicate"),
+    (re.compile(r"too many doctors"), "svc.doctors_max"),
+    (re.compile(r"invalid doctor id"), "svc.doctor_id"),
+    (re.compile(r"doctor name"), "svc.doctor_name"),
     (re.compile(r"must not be empty"), "svc.empty"),
     (re.compile(r"not found"), "svc.not_found"),
 )
@@ -209,7 +216,9 @@ def service_error_text(exc: Exception, t: Any) -> str:
     text = str(exc)
     for pattern, key in SERVICE_ERRORS:
         if pattern.search(text):
-            return t(key, min=MIN_INTERVAL_MINUTES)
+            return t(
+                key, min=MIN_INTERVAL_MINUTES, max_doctors=MAX_DOCTORS, max_name=DOCTOR_NAME_MAX
+            )
     return t("error.generic", detail=text)
 
 
@@ -220,6 +229,7 @@ class WatchForm:
     profile_id: str = ""
     specialty_code: str = ""
     cities: list[dict[str, str]] = field(default_factory=list)
+    doctors: list[dict[str, str]] = field(default_factory=list)
     visit_type: str = WatchVisitType.ANY.value
     not_later_than: str = ""
     interval_minutes: str = str(DEFAULT_INTERVAL_MINUTES)
@@ -581,6 +591,7 @@ def create_app(
             profile_id=str(watch.profile_id),
             specialty_code=watch.specialty_code,
             cities=[dict(c) for c in watch.cities],
+            doctors=[dict(d) for d in watch.doctors or []],
             visit_type=watch.visit_type,
             not_later_than=watch.not_later_than.isoformat() if watch.not_later_than else "",
             interval_minutes=str(watch.interval_minutes),
@@ -651,6 +662,10 @@ def create_app(
         codes = list(dict.fromkeys(str(v) for v in raw.getlist("city") if str(v).strip()))
         form.cities = [{"code": c, "name": known_names.get(c, c)} for c in codes]
 
+        doctor_ids = [str(v).strip() for v in raw.getlist("doctor_id")]
+        doctor_names = [str(v).strip() for v in raw.getlist("doctor_name")]
+        form.doctors = [{"id": i, "name": n} for i, n in zip(doctor_ids, doctor_names, strict=False)]
+
         if not form.profile_id.isdigit():
             return form, t("error.profile_required")
         if form.specialty_code not in specialty_names:
@@ -673,11 +688,14 @@ def create_app(
                 return form, t("error.date_invalid")
         if form.visit_type not in {v.value for v in WatchVisitType}:
             return form, t("error.visit_invalid")
+        if len(doctor_ids) != len(doctor_names):
+            return form, t("error.doctors_mismatch")
         data = WatchData(
             profile_id=int(form.profile_id),
             specialty_code=form.specialty_code,
             specialty_name=specialty_names[form.specialty_code],
             cities=[City(c, known_names[c]) for c in codes],
+            doctors=[WatchDoctor(d["id"], d["name"]) for d in form.doctors],
             visit_type=form.visit_type,
             not_later_than=not_later,
             interval_minutes=interval,
@@ -765,6 +783,45 @@ def create_app(
             dest_counts=access.destination_counts(),
         )
         return with_scope_cookie(response, scope)
+
+    @app.get("/watches/doctors")
+    async def watch_doctors(request: Request) -> JSONResponse:
+        """Doctors of a specialty in the given cities, for the watch form's doctor picker.
+
+        Only proxies the public directory (no profile data), so any identified user may call it.
+        """
+        t = request_t(request)
+        specialty = request.query_params.get("specialty", "").strip()
+        city_codes = list(
+            dict.fromkeys(c.strip() for c in request.query_params.getlist("city") if c.strip())
+        )
+        if not specialty or not city_codes:
+            return JSONResponse({"error": t("error.doctors_params")}, status_code=400)
+        if len(city_codes) > MAX_DOCTOR_CITIES:
+            return JSONResponse(
+                {"error": t("error.doctors_cities_max", max=MAX_DOCTOR_CITIES)}, status_code=400
+            )
+        merged: dict[str, dict[str, Any]] = {}
+        try:
+            for code in city_codes:
+                for doctor in await service.list_doctors(specialty, code):
+                    entry = merged.setdefault(
+                        doctor.employee_id,
+                        {
+                            "id": doctor.employee_id,
+                            "name": doctor.name,
+                            "city_name": doctor.city_name,
+                            "address": doctor.address,
+                            "cities": [],
+                        },
+                    )
+                    if doctor.city_name and doctor.city_name not in entry["cities"]:
+                        entry["cities"].append(doctor.city_name)
+        except (ProviderError, ServiceError) as exc:
+            logger.warning("doctor directory unavailable (%s)", type(exc).__name__)
+            return JSONResponse({"error": t("error.doctors_unavailable")}, status_code=502)
+        doctors = sorted(merged.values(), key=lambda d: (d["name"].casefold(), d["id"]))
+        return JSONResponse({"doctors": doctors})
 
     @app.get("/watches/new", response_class=HTMLResponse)
     async def watch_new(request: Request) -> HTMLResponse:

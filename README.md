@@ -21,6 +21,24 @@ state of every watch, with buttons "Check now" and "Reset".
 The interface is available in English, Hebrew (right to left) and Russian. Each
 notification destination has its own notification language.
 
+### Doctor filter (optional)
+
+A watch can be limited to specific doctors: in the watch form, "Doctors (optional)" lists the
+chosen doctors, and "Load doctors" fetches the doctors of the selected specialty in the chosen
+cities from the public directory. An empty list (the default) means all doctors of the
+specialty. Up to 20 doctors per watch.
+
+* A doctor is identified as a **person**, by the directory's employee number (`EmployeeNumber`),
+  not by doctor and clinic: a chosen doctor who works in several clinics is watched in all of
+  them. The same filter applies in `public` and `hybrid` mode (the detail fetches and the
+  notifications only see the chosen doctors).
+* The list comes from the directory search itself, so it **includes doctors with no free slot
+  right now**, which are exactly the ones worth waiting for. The doctor list route
+  (`GET /watches/doctors?specialty=<code>&city=<code>...`, at most 10 cities, JSON) only proxies
+  the public directory, so any user with an identity may call it.
+* Directory results are cached in memory for 10 minutes per (specialty, city); a failure is not
+  cached. Restarting the service clears the cache.
+
 ## Important limitation
 
 The public directory shows **only the earliest free slot of each doctor**, not all
@@ -164,7 +182,8 @@ administrator) with `TOR_FINDER_AUTH` unset.
 Tests and linter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests tools`.
 
 Existing local database files are upgraded at startup: `core/db.py` adds the columns
-that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`) and
+that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`; existing
+watches get an empty doctor list, that is, all doctors) and
 the indexes in `ADDED_INDEXES`; new tables (`profile_shares`) are created in full. Upgraded
 profiles have no owner.
 

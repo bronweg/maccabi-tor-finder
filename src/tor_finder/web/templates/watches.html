@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import cities_list, owner_mark with context %}
+{% from "_macros.html" import cities_list, doctors_line, owner_mark with context %}
 {% block title %}{{ t('page.watches') }} · {{ t('app.name') }}{% endblock %}
 {% block content %}
 <h1>{{ t('watches.heading') }}</h1>
@@ -17,7 +17,7 @@
   <td class="c-profile" data-label="{{ t('col.profile') }}"><span dir="auto">{{ w.profile.name }}</span>{{ owner_mark(w.profile_id) }}</td>
   <td dir="auto" class="c-specialty" data-label="{{ t('col.specialty') }}">{{ w.specialty_name }}</td>
   <td data-label="{{ t('col.mode') }}">{{ t('mode.hybrid') if w.provider == hybrid_provider else t('mode.public') }}</td>
-  <td data-label="{{ t('col.cities') }}">{{ cities_list(w.cities) }}</td>
+  <td data-label="{{ t('col.cities') }}">{{ cities_list(w.cities) }}{{ doctors_line(w.doctors) }}</td>
   <td data-label="{{ t('col.visit_type') }}">{{ t('visit.' ~ w.visit_type) }}</td>
   <td data-label="{{ t('col.not_later') }}"><bdi dir="ltr">{{ w.not_later_than | d }}</bdi></td>
   <td data-label="{{ t('col.interval') }}">{{ t('common.minutes', count=w.interval_minutes) }}</td>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import findings_table, cities_list, owner_mark with context %}
+{% from "_macros.html" import findings_table, cities_list, doctors_line, owner_mark with context %}
 {% block title %}{{ t('page.dashboard') }} · {{ t('app.name') }}{% endblock %}
 {% block content %}
 <h1>{{ t('dash.heading') }}</h1>
@@ -23,7 +23,7 @@
     {% else %}<div class="small muted">{{ t('dash.dest_count', count=dest_counts[w.profile_id]) }}</div>{% endif %}</td>
   <td dir="auto" class="c-specialty" data-label="{{ t('col.specialty') }}">{{ w.specialty_name }}</td>
   <td data-label="{{ t('col.mode') }}">{{ t('mode.hybrid') if w.provider == hybrid_provider else t('mode.public') }}</td>
-  <td data-label="{{ t('col.cities_priority') }}">{{ cities_list(w.cities) }}</td>
+  <td data-label="{{ t('col.cities_priority') }}">{{ cities_list(w.cities) }}{{ doctors_line(w.doctors) }}</td>
   <td class="c-status" data-label="{{ t('col.status') }}">
     {% if not w.enabled %}<span class="badge off">{{ t('status.disabled') }}</span>{% endif %}
     {% if w.status == 'failing' %}

@@ -141,6 +141,9 @@ class Watch(Base):
     specialty_name: Mapped[str] = mapped_column(String(200))
     # Ordered by priority: [{"code": ..., "name": ...}, ...]
     cities: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # Optional filter by doctor (the person, i.e. the directory's EmployeeNumber, across all of
+    # their clinics): [{"id": "<employee number>", "name": "<display name>"}, ...]. Empty = all.
+    doctors: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     visit_type: Mapped[str] = mapped_column(String(10), default=WatchVisitType.ANY.value)
     not_later_than: Mapped[date | None] = mapped_column(Date, default=None)
     interval_minutes: Mapped[int] = mapped_column(Integer, default=DEFAULT_INTERVAL_MINUTES)

@@ -252,3 +252,21 @@ def test_a_half_finished_migration_is_completed(tmp_path):
     migrate(engine)
     assert [r[0] for r in channel_rows(engine)] == [1, 2]
     assert "watch_channels" not in tables(engine)
+
+
+def test_old_watches_get_an_empty_doctor_list_and_new_ones_can_hold_doctors(tmp_path):
+    path = tmp_path / "old.db"
+    engine = old_database(path)
+    assert "doctors" not in columns(engine, "watches")
+    assert "watches.doctors" in migrate(engine)
+    assert "doctors" in columns(engine, "watches")
+
+    sf = open_database(path)  # the real startup path, on the same file
+    with sf() as s:
+        assert s.get(Watch, 1).doctors == []  # an existing watch still watches everybody
+        with engine.connect() as c:
+            assert c.execute(text("SELECT doctors FROM watches WHERE id = 1")).scalar() == "[]"
+        s.get(Watch, 1).doctors = [{"id": "123", "name": "Dr Cohen"}]
+        s.commit()
+    with sf() as s:
+        assert s.get(Watch, 1).doctors == [{"id": "123", "name": "Dr Cohen"}]

@@ -10,6 +10,7 @@ from markupsafe import escape
 
 from tor_finder.contracts import (
     City,
+    DoctorInfo,
     Notification,
     NotifierError,
     Offer,
@@ -61,6 +62,9 @@ class FakeProvider:
     def __init__(self) -> None:
         self.results: dict[str, list[Offer]] = {}
         self.catalogue_error = False
+        self.doctors: dict[str, list[DoctorInfo]] = {}  # by city code
+        self.doctors_error: Exception | None = None
+        self.doctor_calls: list[tuple[str, str]] = []
 
     async def list_cities(self) -> list[City]:
         if self.catalogue_error:
@@ -74,6 +78,12 @@ class FakeProvider:
 
     async def search(self, specialty_code: str, city_code: str) -> list[Offer]:
         return list(self.results.get(city_code, []))
+
+    async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
+        self.doctor_calls.append((specialty_code, city_code))
+        if self.doctors_error is not None:
+            raise self.doctors_error
+        return list(self.doctors.get(city_code, []))
 
 
 class FakeDetailProvider:
@@ -152,6 +162,7 @@ class WebEnv:
         admin_groups: tuple[str, ...] = ("admins",),
         dev_identity: str | None = None,
     ) -> None:
+        self.now = NOW  # the clock of the engine and the service; tests may move it
         sf = open_database(tmp_path / "t.db")
         self.sf = sf
         self.secrets_dir = tmp_path / "secrets"
@@ -167,7 +178,7 @@ class WebEnv:
             sf,
             {"public": self.provider},
             self.notifiers,
-            clock=lambda: NOW,
+            clock=lambda: self.now,
             rng=random.Random(1),
             detail_providers=detail_providers,
         )
@@ -175,7 +186,7 @@ class WebEnv:
             sf,
             engine,
             {"public": self.provider},
-            clock=lambda: NOW,
+            clock=lambda: self.now,
             detail_providers=detail_providers,
             secrets_dir=self.secrets_dir,
         )

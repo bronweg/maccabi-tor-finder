@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -44,6 +44,23 @@ class DecisionResult:
 
 def state_key(offer: Offer) -> StateKey:
     return (offer.doctor_id, offer.visit_type.value)
+
+
+def employee_number(offer: Offer) -> str:
+    """The doctor as a person: ``refs["employee_id"]``, else the part of ``doctor_id`` before "-".
+
+    ``Offer.doctor_id`` is per doctor and clinic (``"{EmployeeNumber}-{PositionId}"``), so it
+    cannot identify a doctor who works in several clinics.
+    """
+    return offer.refs.get("employee_id") or offer.doctor_id.split("-", 1)[0]
+
+
+def filter_offers_by_doctors(offers: Iterable[Offer], doctor_ids: Collection[str]) -> list[Offer]:
+    """Offers of the given doctors (by employee number); all offers when ``doctor_ids`` is empty."""
+    offers = list(offers)
+    if not doctor_ids:
+        return offers
+    return [offer for offer in offers if employee_number(offer) in doctor_ids]
 
 
 def decide(

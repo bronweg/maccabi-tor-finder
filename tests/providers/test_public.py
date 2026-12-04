@@ -197,3 +197,86 @@ async def test_refs_skip_missing_values(provider, page1):
     respx.post(BASE_URL + SEARCH_PATH).respond(json=page1)
     offers = await provider.search("053", "5000")
     assert set(offers[0].refs) == {"object_id", "employee_id"}
+
+
+# ---- list_doctors ----------------------------------------------------------------------------
+
+
+@respx.mock
+async def test_list_doctors_includes_doctors_without_a_free_slot(provider, page1):
+    page1["NumOfPages"] = 1
+    quiet = page1["Items"][4]  # has no appointment at all after this edit
+    quiet["CLOSEST_APPOINMENT_DATE"] = None
+    quiet["VIRTUAL_CLOSEST_APPOINMENT_DATE"] = None
+    route = respx.post(BASE_URL + SEARCH_PATH).respond(json=page1)
+
+    doctors = await provider.list_doctors("053", "5000")
+    offers = await provider.search("053", "5000")
+
+    quiet_id = str(quiet["EmployeeNumber"])
+    assert quiet_id in {d.employee_id for d in doctors}
+    assert quiet_id not in {o.refs["employee_id"] for o in offers}  # search never sees her
+    assert len(doctors) == len(page1["Items"]) == 10
+    body = json.loads(route.calls[0].request.content)
+    assert body["Field"] == "053" and body["City"] == "5000" and body["PageNumber"] == 1
+
+
+@respx.mock
+async def test_list_doctors_fields_match_the_offer_fields(provider, page1):
+    page1["NumOfPages"] = 1
+    respx.post(BASE_URL + SEARCH_PATH).respond(json=page1)
+    doctors = await provider.list_doctors("053", "5000")
+    offers = await provider.search("053", "5000")
+    first = page1["Items"][0]
+    info = next(d for d in doctors if d.employee_id == str(first["EmployeeNumber"]))
+    offer = next(o for o in offers if o.refs["employee_id"] == info.employee_id)
+    assert isinstance(info.employee_id, str)
+    assert (info.name, info.city_name, info.address) == (
+        offer.doctor_name,
+        offer.city_name,
+        offer.address,
+    )
+    assert first["LAST_NAME"] in info.name and first["TITEL"] in info.name
+
+
+@respx.mock
+async def test_list_doctors_skips_items_without_an_employee_number(provider, page1):
+    page1["NumOfPages"] = 1
+    page1["Items"] = page1["Items"][:3]
+    del page1["Items"][0]["EmployeeNumber"]
+    page1["Items"][1]["EmployeeNumber"] = None
+    respx.post(BASE_URL + SEARCH_PATH).respond(json=page1)
+    doctors = await provider.list_doctors("053", "5000")
+    assert [d.employee_id for d in doctors] == [str(page1["Items"][2]["EmployeeNumber"])]
+
+
+@respx.mock
+async def test_list_doctors_walks_every_page_like_search(page1):
+    delays = []
+
+    async def sleep(s):
+        delays.append(s)
+
+    page1["NumOfPages"] = 2
+    page1["SelectedTab"] = "1"
+    page2 = copy.deepcopy(page1)
+    for n, item in enumerate(page2["Items"]):
+        item["EmployeeNumber"] = 1000 + n
+    route = respx.post(BASE_URL + SEARCH_PATH).mock(
+        side_effect=[httpx.Response(200, json=page1), httpx.Response(200, json=page2)]
+    )
+    async with httpx.AsyncClient() as client:
+        p = PublicProvider(client, page_delay=0.25, sleep=sleep)
+        doctors = await p.list_doctors("053", "5000")
+    assert len(doctors) == 20 and len({d.employee_id for d in doctors}) == 20
+    b1, b2 = (json.loads(c.request.content) for c in route.calls)
+    assert b2["PageNumber"] == 2 and b2["SelectedTab"] == "1" and "SelectedTab" not in b1
+    assert delays == [0.25]
+
+
+@respx.mock
+async def test_list_doctors_errors_are_provider_errors(provider, page1):
+    page1["Success"] = False
+    respx.post(BASE_URL + SEARCH_PATH).respond(json=page1)
+    with pytest.raises(ProviderError):
+        await provider.list_doctors("053", "5000")

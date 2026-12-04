@@ -33,6 +33,8 @@ DECISIONS = {
     ("GET", "/findings"): ("/findings", None, ANY),
     ("GET", "/watches"): ("/watches", None, ANY),
     ("GET", "/watches/new"): ("/watches/new", None, ANY),
+    # only proxies the public directory (no profile data): any identified user may call it
+    ("GET", "/watches/doctors"): ("/watches/doctors?specialty=S1&city=1", None, ANY),
     ("GET", "/watches/{watch_id}/edit"): ("/watches/1/edit", None, (404, 404, 200, 200)),
     ("POST", "/watches"): ("/watches", WATCH_FORM, FORM_HIDDEN),
     ("POST", "/watches/{watch_id}"): ("/watches/1", WATCH_FORM, HIDDEN_FROM_VIEWERS),
