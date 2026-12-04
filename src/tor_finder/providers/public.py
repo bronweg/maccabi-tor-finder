@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -12,6 +12,7 @@ import httpx
 
 from tor_finder.contracts import (
     City,
+    DoctorInfo,
     Offer,
     ProviderBlockedError,
     ProviderError,
@@ -59,6 +60,29 @@ class PublicProvider:
 
     async def search(self, specialty_code: str, city_code: str) -> list[Offer]:
         offers: list[Offer] = []
+        async for item in self._items(specialty_code, city_code):
+            offers.extend(_item_offers(item, city_code))
+        return offers
+
+    async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
+        """Every doctor of the search, with or without a free slot (items lacking an
+        ``EmployeeNumber`` are skipped)."""
+        doctors: list[DoctorInfo] = []
+        async for item in self._items(specialty_code, city_code):
+            if item.get("EmployeeNumber") is None or str(item["EmployeeNumber"]) == "":
+                continue
+            doctors.append(
+                DoctorInfo(
+                    employee_id=str(item["EmployeeNumber"]),
+                    name=_item_name(item),
+                    city_name=item.get("CITY_NAME") or "",
+                    address=_item_address(item),
+                )
+            )
+        return doctors
+
+    async def _items(self, specialty_code: str, city_code: str) -> AsyncIterator[dict[str, Any]]:
+        """The directory items of every result page of one search."""
         selected_tab: Any = None
         page = 1
         num_pages = 1
@@ -84,9 +108,8 @@ class PublicProvider:
                 selected_tab = payload.get("SelectedTab")
                 num_pages = min(int(payload.get("NumOfPages") or 1), MAX_PAGES)
             for item in payload.get("Items") or []:
-                offers.extend(_item_offers(item, city_code))
+                yield item
             page += 1
-        return offers
 
     async def _settings(self) -> dict[str, Any]:
         payload = await self._post(SETTINGS_PATH, {})
@@ -128,13 +151,21 @@ _REF_FIELDS = (
 )
 
 
-def _item_offers(item: dict[str, Any], requested_city: str) -> list[Offer]:
-    name = " ".join(
+def _item_name(item: dict[str, Any]) -> str:
+    return " ".join(
         p for p in (item.get("TITEL"), item.get("FIRST_NAME"), item.get("LAST_NAME")) if p
     ).strip()
+
+
+def _item_address(item: dict[str, Any]) -> str:
     street = " ".join(p for p in (item.get("STREET_NAME"), item.get("HOUSE_NUMBER")) if p)
+    return ", ".join(p for p in (street, item.get("CITY_NAME") or "") if p)
+
+
+def _item_offers(item: dict[str, Any], requested_city: str) -> list[Offer]:
+    name = _item_name(item)
     city_name = item.get("CITY_NAME") or ""
-    address = ", ".join(p for p in (street, city_name) if p)
+    address = _item_address(item)
     url = item.get("DeepLink") or item.get("ZIMUNLINK") or None
     common = {
         "doctor_id": f"{item.get('EmployeeNumber')}-{item.get('PositionId')}",

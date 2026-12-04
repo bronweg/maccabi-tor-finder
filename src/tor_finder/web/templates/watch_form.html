@@ -69,6 +69,25 @@
     </ul>
   </fieldset>
 
+  <fieldset>
+    <legend>{{ t('form.doctors_legend') }}</legend>
+    <p class="muted small">{{ t('form.doctors_hint') }}</p>
+    <ul id="doctor-selected" class="picked">
+      {% for d in form.doctors %}
+      <li data-id="{{ d.id }}">
+        <input type="hidden" name="doctor_id" value="{{ d.id }}">
+        <input type="hidden" name="doctor_name" value="{{ d.name }}">
+        <span dir="auto" class="name">{{ d.name }}</span>
+        <button type="button" data-act="del" title="{{ t('js.remove') }}">✕</button>
+      </li>
+      {% endfor %}
+    </ul>
+    <div><button type="button" id="doctor-load">{{ t('form.doctors_load') }}</button></div>
+    <p class="small muted" id="doctor-status" role="status" hidden></p>
+    <input type="search" id="doctor-filter" placeholder="{{ t('form.doctors_filter') }}" dir="auto" autocomplete="off" hidden>
+    <ul id="doctor-options" class="options" hidden></ul>
+  </fieldset>
+
   <label>{{ t('col.visit_type') }}
     <select name="visit_type">
       {% for value in ['any', 'clinic', 'remote'] %}
@@ -90,7 +109,7 @@
 </form>
 <script>
 (function () {
-  var MSG = {{ {'up': t('js.move_up'), 'down': t('js.move_down'), 'del': t('js.remove')} | tojson }};
+  var MSG = {{ {'up': t('js.move_up'), 'down': t('js.move_down'), 'del': t('js.remove'), 'doctors_need': t('form.doctors_need'), 'doctors_loading': t('form.doctors_loading'), 'doctors_empty': t('form.doctors_empty'), 'doctors_error': t('form.doctors_error')} | tojson }};
   var sel = document.getElementById('city-selected');
   var opts = document.getElementById('city-options');
   var cf = document.getElementById('city-filter');
@@ -154,6 +173,76 @@
       }
     });
   });
+  var dsel = document.getElementById('doctor-selected');
+  var dopts = document.getElementById('doctor-options');
+  var dfilter = document.getElementById('doctor-filter');
+  var dload = document.getElementById('doctor-load');
+  var dstatus = document.getElementById('doctor-status');
+  function hasDoctor(id) { return dsel.querySelector('li[data-id="' + CSS.escape(id) + '"]'); }
+  function addDoctor(id, name) {
+    if (hasDoctor(id)) return;
+    var li = document.createElement('li');
+    li.dataset.id = id;
+    var hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'doctor_id'; hid.value = id;
+    var hn = document.createElement('input'); hn.type = 'hidden'; hn.name = 'doctor_name'; hn.value = name;
+    var s = document.createElement('span'); s.className = 'name'; s.setAttribute('dir', 'auto'); s.textContent = name;
+    var btn = document.createElement('button'); btn.type = 'button'; btn.dataset.act = 'del';
+    btn.textContent = '✕'; btn.title = MSG.del;
+    li.appendChild(hid); li.appendChild(hn); li.appendChild(s); li.appendChild(btn);
+    dsel.appendChild(li);
+  }
+  function filterDoctors() {
+    var q = dfilter.value.trim().toLowerCase();
+    Array.prototype.forEach.call(dopts.children, function (li) {
+      var b = li.firstElementChild;
+      li.hidden = !!hasDoctor(b.dataset.id) || (q && b.dataset.label.toLowerCase().indexOf(q) === -1);
+    });
+  }
+  function showDoctorStatus(text) { dstatus.textContent = text || ''; dstatus.hidden = !text; }
+  function showDoctorOptions(doctors) {
+    dopts.innerHTML = '';
+    doctors.forEach(function (d) {
+      var li = document.createElement('li');
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('dir', 'auto');
+      var where = (d.cities && d.cities.length ? d.cities : [d.city_name]).filter(Boolean).join(', ');
+      b.dataset.id = d.id; b.dataset.name = d.name;
+      b.dataset.label = where ? d.name + ' — ' + where : d.name;
+      b.textContent = b.dataset.label;
+      li.appendChild(b); dopts.appendChild(li);
+    });
+    dfilter.value = '';
+    dfilter.hidden = dopts.hidden = !doctors.length;
+    showDoctorStatus(doctors.length ? '' : MSG.doctors_empty);
+    filterDoctors();
+  }
+  dload.addEventListener('click', function () {
+    var specialty = document.getElementById('specialty-select').value;
+    var codes = Array.prototype.map.call(sel.querySelectorAll('input[name="city"]'), function (i) { return i.value; });
+    if (!specialty || !codes.length) { showDoctorStatus(MSG.doctors_need); return; }
+    var params = new URLSearchParams();
+    params.append('specialty', specialty);
+    codes.forEach(function (c) { params.append('city', c); });
+    dload.disabled = true;
+    showDoctorStatus(MSG.doctors_loading);
+    fetch('/watches/doctors?' + params.toString(), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (body) {
+          if (!r.ok || !body.doctors) throw new Error(body.error || MSG.doctors_error);
+          showDoctorOptions(body.doctors);
+        });
+      })
+      .catch(function (err) { showDoctorStatus(err.message || MSG.doctors_error); })
+      .then(function () { dload.disabled = false; });
+  });
+  dopts.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    addDoctor(b.dataset.id, b.dataset.name); filterDoctors();
+  });
+  dsel.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    b.closest('li').remove(); filterDoctors();
+  });
+  dfilter.addEventListener('input', filterDoctors);
 })();
 </script>
 {% endif %}

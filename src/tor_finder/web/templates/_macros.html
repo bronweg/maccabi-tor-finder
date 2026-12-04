@@ -62,3 +62,8 @@
 {% macro cities_list(cities) %}
 <ol class="cities">{% for c in cities %}<li dir="auto">{{ c.name }}</li>{% endfor %}</ol>
 {% endmacro %}
+
+{# the doctors a watch is limited to, as a small line under its cities; nothing when it has none #}
+{% macro doctors_line(doctors) %}
+{% if doctors %}<div class="small muted doctors">{{ t('watches.doctors') }} {% for d in doctors %}<bdi dir="auto">{{ d.name }}</bdi>{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+{% endmacro %}

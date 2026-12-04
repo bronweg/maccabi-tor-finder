@@ -365,3 +365,41 @@ def test_minimum_interval_is_one_minute_and_the_default_stays_ten():
     from tor_finder.core.models import DEFAULT_INTERVAL_MINUTES, MIN_INTERVAL_MINUTES
 
     assert MIN_INTERVAL_MINUTES == 1 and DEFAULT_INTERVAL_MINUTES == 10
+
+
+async def test_doctor_filter_creates_and_notifies_only_the_chosen_doctors_findings():
+    env = Env()
+    wid = env.add_watch(cities=("A", "B"), doctors=(("900", "ד״ר לוי"),))
+    env.provider.results = {
+        "A": [
+            offer("900-1", slot(5, 14), city_code="A", name="ד״ר לוי", employee_id="900"),
+            offer("901-1", slot(4, 9), city_code="A", name="ד״ר אחר", employee_id="901"),
+        ],
+        # the same person at another clinic (another doctor_id, no refs): still hers
+        "B": [offer("900-2", slot(6, 9), city_code="B", name="ד״ר לוי")],
+    }
+    result = await env.engine.run_watch(wid)
+    assert result.ok and result.new_findings == 2
+    assert sorted(f.doctor_id for f in findings(env)) == ["900-1", "900-2"]
+    assert len(env.telegram.sent) == 1
+    body = env.telegram.sent[0][1].body
+    assert "ד״ר לוי" in body and "ד״ר אחר" not in body
+    assert set(states(env, wid)) == {("900-1", "clinic"), ("900-2", "clinic")}
+
+
+async def test_watch_without_doctor_filter_still_sees_everybody():
+    env = Env()
+    wid = env.add_watch()
+    env.provider.results = {
+        "A": [offer("900-1", slot(5), employee_id="900"), offer("901-1", slot(6), employee_id="901")]
+    }
+    assert (await env.engine.run_watch(wid)).new_findings == 2
+
+
+async def test_doctor_filter_hides_a_doctor_who_is_not_chosen_even_with_an_earlier_slot():
+    env = Env()
+    wid = env.add_watch(doctors=(("900", "ד״ר לוי"),))
+    env.provider.results = {"A": [offer("901-1", slot(2), employee_id="901")]}
+    result = await env.engine.run_watch(wid)
+    assert result.ok and result.new_findings == 0
+    assert env.telegram.sent == [] and findings(env) == []

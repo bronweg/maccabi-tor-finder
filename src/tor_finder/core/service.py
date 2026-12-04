@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
 from tor_finder.contracts import (
     AppointmentProvider,
     City,
+    DoctorInfo,
     ProviderAuthError,
     ProviderError,
     SlotDetailProvider,
@@ -59,6 +60,10 @@ SECRETS_DIR_ENV = "TOR_FINDER_SECRETS_DIR"
 FINDING_STATES = ("open", "gone", "all")
 CATALOG_TTL = timedelta(days=1)
 CATALOG_PROVIDER = "public"
+DOCTORS_TTL = timedelta(minutes=10)
+MAX_DOCTORS = 20  # doctors one watch may be limited to
+DOCTOR_ID_PATTERN = re.compile(r"[0-9]{1,20}")
+DOCTOR_NAME_MAX = 200
 # Letters, digits, dash, underscore, dot; no path separators; must not start with a dot
 # (which also rules out "." and ".."). The name is only ever a Docker secret file name.
 SECRET_NAME_PATTERN = re.compile(r"(?!\.)[A-Za-z0-9._-]{1,100}")
@@ -109,6 +114,14 @@ class CatalogCache(Base):
 
 
 @dataclass(frozen=True)
+class WatchDoctor:
+    """A doctor a watch is limited to: the person's employee number and a display name."""
+
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
 class WatchData:
     """Editable fields of a watch (used for create and full update)."""
 
@@ -116,6 +129,7 @@ class WatchData:
     specialty_code: str
     specialty_name: str
     cities: Sequence[City]  # order = priority
+    doctors: Sequence[WatchDoctor] = ()  # empty = all doctors
     visit_type: str = WatchVisitType.ANY.value
     not_later_than: date | None = None
     interval_minutes: int = DEFAULT_INTERVAL_MINUTES
@@ -139,6 +153,8 @@ class Service:
         self._clock = clock
         self._detail_providers = dict(detail_providers or {})
         self._secrets_dir = Path(secrets_dir) if secrets_dir is not None else None
+        # (specialty code, city code) -> (fetched at, doctors); in memory only
+        self._doctors_cache: dict[tuple[str, str], tuple[datetime, list[DoctorInfo]]] = {}
 
     def secrets_dir(self) -> Path:
         """Directory holding the credentials files (read from the environment when not injected)."""
@@ -652,6 +668,23 @@ class Service:
         items = await self._catalog("specialties", "list_specialties")
         return [Specialty(code=i["code"], name=i["name"]) for i in items]
 
+    async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
+        """Doctors of the specialty in the city (also those without a free slot).
+
+        Cached in memory for ``DOCTORS_TTL`` per (specialty, city); failures are not cached.
+        """
+        key = (specialty_code, city_code)
+        now = self._clock()
+        cached = self._doctors_cache.get(key)
+        if cached is not None and now - cached[0] < DOCTORS_TTL:
+            return list(cached[1])
+        provider = self._providers.get(CATALOG_PROVIDER)
+        if provider is None:
+            raise ServiceError(f"provider {CATALOG_PROVIDER!r} is not configured")
+        doctors = await provider.list_doctors(specialty_code, city_code)
+        self._doctors_cache[key] = (now, list(doctors))
+        return list(doctors)
+
     async def _catalog(self, key: str, method: str) -> list[dict[str, Any]]:
         now = self._clock()
         with self._sf() as s:
@@ -743,6 +776,24 @@ def _validate_destination(kind: str, target: str) -> tuple[str, str]:
     return kind, target
 
 
+def _checked_doctors(doctors: Sequence[WatchDoctor]) -> list[dict[str, str]]:
+    """Validated ``Watch.doctors`` value: duplicates by id removed (first kept)."""
+    checked: dict[str, dict[str, str]] = {}
+    for doctor in doctors:
+        doctor_id = (doctor.id or "").strip()
+        if DOCTOR_ID_PATTERN.fullmatch(doctor_id) is None:
+            raise ValidationError("invalid doctor id: digits only, at most 20")
+        name = (doctor.name or "").strip()
+        if not name:
+            raise ValidationError("doctor name must not be empty")
+        if len(name) > DOCTOR_NAME_MAX:
+            raise ValidationError(f"doctor name is too long: at most {DOCTOR_NAME_MAX} characters")
+        checked.setdefault(doctor_id, {"id": doctor_id, "name": name})
+    if len(checked) > MAX_DOCTORS:
+        raise ValidationError(f"too many doctors: at most {MAX_DOCTORS}")
+    return list(checked.values())
+
+
 def _apply_watch(
     session: Session, watch: Watch, data: WatchData, *, detail_available: bool
 ) -> None:
@@ -764,6 +815,7 @@ def _apply_watch(
         if any(c["code"] == code for c in cities):
             raise ValidationError(f"duplicate city {code!r}")
         cities.append({"code": code, "name": _require_text(city.name, "city name")})
+    doctors = _checked_doctors(data.doctors)
     profile = _get(session, Profile, data.profile_id)
     if data.provider == HYBRID_PROVIDER and not profile.credentials_secret:
         raise ValidationError("hybrid mode requires a member login on the profile")
@@ -772,6 +824,7 @@ def _apply_watch(
     watch.specialty_code = specialty_code
     watch.specialty_name = specialty_name
     watch.cities = cities
+    watch.doctors = doctors
     watch.visit_type = data.visit_type
     watch.not_later_than = data.not_later_than
     watch.interval_minutes = data.interval_minutes

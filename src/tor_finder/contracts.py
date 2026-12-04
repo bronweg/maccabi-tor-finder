@@ -48,6 +48,16 @@ class Offer:
     refs: Mapping[str, str] = field(default_factory=dict, compare=False, hash=False)
 
 
+@dataclass(frozen=True)
+class DoctorInfo:
+    """One doctor of a directory search, whether or not they have a free slot."""
+
+    employee_id: str  # the person (Maccabi EmployeeNumber), the same across clinics
+    name: str  # display name including title
+    city_name: str
+    address: str
+
+
 class ProviderError(Exception):
     """Transient or unknown failure of the data source."""
 
@@ -74,6 +84,10 @@ class AppointmentProvider(Protocol):
         Returns offers for every visit type; callers filter. Fetches all result
         pages. Raises ProviderError subclasses on failure.
         """
+        ...
+
+    async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
+        """All doctors of the specialty in the city, including those without a free slot."""
         ...
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tor_finder.contracts import (
     City,
+    DoctorInfo,
     Notification,
     NotifierError,
     Offer,
@@ -30,6 +31,7 @@ def offer(
     visit_type: VisitType = VisitType.CLINIC,
     name: str = "ד״ר כהן",
     url: str | None = "https://example.test/book",
+    employee_id: str | None = None,
 ) -> Offer:
     slot = slot or datetime(2026, 12, 1, 10, 0)
     return Offer(
@@ -42,6 +44,7 @@ def offer(
         slots=(slot,),
         booking_url=url,
         source="public",
+        refs={"employee_id": employee_id} if employee_id else {},
     )
 
 
@@ -53,6 +56,8 @@ class FakeProvider:
         self.calls: list[tuple[str, str]] = []
         self.cities_calls = 0
         self.specialties_calls = 0
+        self.doctors: dict[str, list[DoctorInfo]] = {}  # by city code
+        self.doctor_calls: list[tuple[str, str]] = []
 
     async def list_cities(self) -> list[City]:
         self.cities_calls += 1
@@ -68,6 +73,11 @@ class FakeProvider:
         if isinstance(result, Exception):
             raise result
         return list(result)
+
+
+    async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
+        self.doctor_calls.append((specialty_code, city_code))
+        return list(self.doctors.get(city_code, []))
 
 
 class FakeDetailProvider:
@@ -150,6 +160,7 @@ class Env:
         provider: str = "public",
         secret: str | None = None,
         profile_id: int | None = None,
+        doctors: tuple[tuple[str, str], ...] = (),  # (employee number, name)
     ) -> int:
         with self.sf() as s:
             existing = s.get(Profile, profile_id) if profile_id else None
@@ -170,6 +181,7 @@ class Env:
                 specialty_code="S",
                 specialty_name="עיניים",
                 cities=[{"code": c, "name": f"עיר {c}"} for c in cities],
+                doctors=[{"id": i, "name": n} for i, n in doctors],
                 visit_type=visit_type,
                 not_later_than=not_later_than,
                 interval_minutes=interval,

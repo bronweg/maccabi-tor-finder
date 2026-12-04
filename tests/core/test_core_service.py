@@ -3,8 +3,15 @@ from datetime import date
 import pytest
 from core_helpers import Env, offer
 
-from tor_finder.contracts import City
-from tor_finder.core.service import NotFoundError, Service, ValidationError, WatchData
+from tor_finder.contracts import City, DoctorInfo, ProviderError
+from tor_finder.core.service import (
+    MAX_DOCTORS,
+    NotFoundError,
+    Service,
+    ValidationError,
+    WatchData,
+    WatchDoctor,
+)
 
 
 def make():
@@ -333,3 +340,90 @@ def test_secrets_dir_defaults_to_the_environment_like_the_member_provider(monkey
     (tmp_path / "member_x").write_text("x")
     assert svc.credentials_file_exists("member_x")
     assert not svc.credentials_file_exists("../member_x") and not svc.credentials_file_exists(None)
+
+
+# ---- doctors of a watch ----------------------------------------------------------------------
+
+
+def test_watch_without_doctors_means_all_doctors():
+    _, svc = make()
+    p = svc.create_profile("Dana")
+    assert svc.create_watch(data(p.id)).doctors == []
+
+
+def test_doctors_are_stored_cleaned_deduplicated_and_replaced_on_update():
+    _, svc = make()
+    p = svc.create_profile("Dana")
+    doctors = [
+        WatchDoctor(" 123 ", "  ד״ר כהן "),
+        WatchDoctor("456", "ד״ר לוי"),
+        WatchDoctor("123", "another spelling"),  # duplicate id: the first is kept
+    ]
+    w = svc.create_watch(data(p.id, doctors=doctors))
+    assert w.doctors == [{"id": "123", "name": "ד״ר כהן"}, {"id": "456", "name": "ד״ר לוי"}]
+    w = svc.update_watch(w.id, data(p.id, doctors=[WatchDoctor("789", "x")]))
+    assert w.doctors == [{"id": "789", "name": "x"}]
+    assert svc.update_watch(w.id, data(p.id)).doctors == []
+
+
+@pytest.mark.parametrize(
+    "doctors",
+    [
+        [WatchDoctor(str(i), f"d{i}") for i in range(MAX_DOCTORS + 1)],
+        [WatchDoctor("12a", "x")],
+        [WatchDoctor("", "x")],
+        [WatchDoctor("1" * 21, "x")],
+        [WatchDoctor("-5", "x")],
+        [WatchDoctor("1", "   ")],
+        [WatchDoctor("1", "n" * 201)],
+    ],
+)
+def test_invalid_doctors_are_refused_with_a_validation_error(doctors):
+    _, svc = make()
+    p = svc.create_profile("Dana")
+    with pytest.raises(ValidationError):
+        svc.create_watch(data(p.id, doctors=doctors))
+    assert svc.list_watches() == []
+
+
+def test_doctor_limits_are_inclusive_and_duplicates_do_not_count():
+    _, svc = make()
+    p = svc.create_profile("Dana")
+    full = [WatchDoctor(str(i), f"d{i}") for i in range(MAX_DOCTORS)]
+    boundary = [WatchDoctor("1" * 20, "n" * 200)]
+    assert len(svc.create_watch(data(p.id, doctors=full + full)).doctors) == MAX_DOCTORS
+    assert svc.create_watch(data(p.id, doctors=boundary)).doctors[0]["id"] == "1" * 20
+
+
+async def test_list_doctors_is_cached_for_ten_minutes_per_specialty_and_city():
+    from datetime import timedelta
+
+    env, svc = make()
+    env.provider.doctors = {"A": [DoctorInfo("1", "ד״ר א", "עיר A", "הרצל 1")]}
+    assert [d.employee_id for d in await svc.list_doctors("S", "A")] == ["1"]
+    await svc.list_doctors("S", "A")
+    assert env.provider.doctor_calls == [("S", "A")]
+    await svc.list_doctors("S", "B")  # another city is another entry
+    await svc.list_doctors("T", "A")  # and so is another specialty
+    assert env.provider.doctor_calls == [("S", "A"), ("S", "B"), ("T", "A")]
+    env.clock.now += timedelta(minutes=9)
+    await svc.list_doctors("S", "A")
+    assert len(env.provider.doctor_calls) == 3
+    env.clock.now += timedelta(minutes=2)
+    await svc.list_doctors("S", "A")
+    assert env.provider.doctor_calls[-1] == ("S", "A") and len(env.provider.doctor_calls) == 4
+
+
+async def test_list_doctors_failures_are_not_cached():
+    env, svc = make()
+    calls = []
+
+    async def boom(specialty_code, city_code):
+        calls.append(city_code)
+        raise ProviderError("down")
+
+    env.provider.list_doctors = boom
+    for _ in range(2):
+        with pytest.raises(ProviderError):
+            await svc.list_doctors("S", "A")
+    assert calls == ["A", "A"]
