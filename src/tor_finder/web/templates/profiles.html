@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}{{ t('page.profiles') }} · {{ t('app.name') }}{% endblock %}
+{% block content %}
+<h1>{{ t('profiles.heading') }}</h1>
+<p class="muted">{{ t('profiles.intro') }}</p>
+{% if cred_warning %}
+<p class="flash err" role="alert"><strong>{{ t('profiles.insecure_warning') }}</strong></p>
+{% endif %}
+<p class="muted small help">{{ t('profiles.member_intro') }}</p>
+{% if cred_unavailable %}
+<p class="flash cred-unavailable" role="note">{{ cred_unavailable }}</p>
+{% endif %}
+<div class="scroll">
+<table>
+<thead><tr><th>{{ t('profiles.col_name') }}</th><th>{{ t('profiles.col_member') }}</th><th>{{ t('profiles.col_notify') }}</th><th>{{ t('col.actions') }}</th></tr></thead>
+<tbody>
+{% for p in profiles %}
+{% set state = states[p.id] %}
+<tr>
+  <td data-label="{{ t('profiles.col_name') }}" class="c-name">
+    <form method="post" action="/profiles/{{ p.id }}" class="inline">
+      <input name="name" value="{{ p.name }}" required dir="auto" aria-label="{{ t('profiles.name_aria') }}">
+      <button>{{ t('btn.save') }}</button>
+    </form>
+  </td>
+  <td data-label="{{ t('profiles.col_member') }}" class="c-member">
+    {% if p.member_login_blocked %}
+      <span class="badge bad">{{ t('profiles.member_blocked') }}</span>
+      <div class="small">{{ t('profiles.member_error') }} <bdi dir="auto">{{ p.member_last_error or t('dash.unknown_error') }}</bdi></div>
+      <form method="post" action="/profiles/{{ p.id }}/member/reset" class="inline"><button>{{ t('btn.reset_member') }}</button></form>
+    {% elif state == 'missing' %}
+      <span class="badge bad">{{ t('profiles.member_missing') }}</span>
+    {% elif state == 'app' %}
+      <span class="badge good">{{ t('profiles.state_app', date=(p.credentials_saved_at | dt) if p.credentials_saved_at else t('common.dash')) }}</span>
+    {% elif state == 'external' %}
+      <span class="badge good">{{ t('profiles.state_external') }}</span>
+    {% else %}
+      <span class="muted">{{ t('profiles.member_none') }}</span>
+    {% endif %}
+    {% if cred_allowed %}
+    <details class="cred" {% if open_form == p.id %}open{% endif %}>
+      <summary>{{ t('btn.cred_replace') if state != 'none' else t('btn.cred_set') }}</summary>
+      <form method="post" action="/profiles/{{ p.id }}/credentials" class="stack cred-form" autocomplete="off">
+        <label>{{ t('profiles.id_label') }}
+          <input name="id_number" type="text" inputmode="numeric" pattern="[0-9]{5,9}" minlength="5" maxlength="9" required dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </label>
+        <label>{{ t('profiles.password_label') }}
+          <input name="password" type="password" maxlength="128" required dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+        </label>
+        <p class="small muted">{{ t('profiles.cred_note') }}</p>
+        <p><button class="primary">{{ t('btn.cred_save') }}</button></p>
+      </form>
+    </details>
+    {% endif %}
+  </td>
+  <td data-label="{{ t('profiles.col_notify') }}" class="c-notify">
+    {% if p.channels %}
+    <ul class="dests">
+      {% for c in p.channels %}
+      <li class="{{ 'off' if not c.enabled }}">
+        <div>
+          <strong>{{ t('kind.' ~ c.kind) }}</strong> <bdi dir="ltr">{{ c.target }}</bdi>
+          <span class="small muted" lang="{{ c.language }}">{{ languages.get(c.language, c.language) }}</span>
+          {% if not c.enabled %}<span class="badge off">{{ t('status.disabled') }}</span>{% endif %}
+          {% if c.kind not in configured_kinds %}<span class="bad small">{{ t('channel.unconfigured') }}</span>{% endif %}
+        </div>
+        {% if c.last_error %}<div class="bad small">{{ t('channels.last_error') }} <bdi dir="auto">{{ c.last_error }}</bdi></div>{% endif %}
+        <div class="actions">
+          <form method="post" action="/profiles/{{ p.id }}/channels/{{ c.id }}/test"><button>{{ t('btn.test_message') }}</button></form>
+          <form method="post" action="/profiles/{{ p.id }}/channels/{{ c.id }}/toggle">
+            <input type="hidden" name="enabled" value="{{ '0' if c.enabled else '1' }}">
+            <button>{{ t('btn.disable') if c.enabled else t('btn.enable') }}</button>
+          </form>
+          <form method="post" action="/profiles/{{ p.id }}/channels/{{ c.id }}/delete"
+                onsubmit="return confirm({{ t('confirm.delete_destination') | tojson }})"><button class="danger">{{ t('btn.delete') }}</button></form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="bad small">{{ t('profiles.dest_none') }}</p>
+    {% endif %}
+    <details class="cred" {% if open_dest == p.id %}open{% endif %}>
+      <summary>{{ t('btn.dest_add') }}</summary>
+      <form method="post" action="/profiles/{{ p.id }}/channels" class="stack cred-form" autocomplete="off">
+        <label>{{ t('col.kind') }}
+          <select name="kind">
+            {% for k in all_kinds %}
+            <option value="{{ k }}">{{ t('kind.' ~ k) }}{{ '' if k in configured_kinds else ' (' ~ t('channel.unconfigured') ~ ')' }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>{{ t('profiles.dest_target') }}
+          <input name="target" required dir="ltr" maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </label>
+        <label>{{ t('channels.language_label') }}
+          <select name="language">
+            {% for code, native in languages.items() %}
+            <option value="{{ code }}" lang="{{ code }}" {{ 'selected' if code == ui_language }}>{{ native }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <p><button class="primary">{{ t('btn.dest_save') }}</button></p>
+      </form>
+    </details>
+    {% if tg_available %}
+    {% set offer = tg_offers.get(p.id) %}
+    {% if tg_linked.get(p.id) %}<p class="flash ok small" role="status">{{ t('profiles.tg_connected') }}</p>{% endif %}
+    {% if offer %}
+    <div class="tg-pending" data-profile="{{ p.id }}" data-conflict="{{ '1' if tg_conflict else '0' }}">
+      <p class="small">{{ t('profiles.tg_steps', bot=offer.bot_username) }}</p>
+      <p><a href="{{ offer.url }}" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">{{ offer.url }}</bdi></a></p>
+      <p class="small">{{ t('profiles.tg_or_type') }} <code dir="ltr">/start {{ offer.code }}</code></p>
+      <p class="small muted">{{ t('profiles.tg_valid_until') }} <bdi dir="ltr">{{ offer.expires_at | dt }}</bdi></p>
+      {% if tg_conflict %}<p class="flash err small" role="alert">{{ t('profiles.tg_conflict') }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <form method="post" action="/profiles/{{ p.id }}/telegram/connect"><button>{{ t('btn.tg_new_link') if offer else t('btn.tg_connect') }}</button></form>
+    {% else %}
+    <p class="muted small">{{ t('profiles.tg_unconfigured') }}</p>
+    {% endif %}
+  </td>
+  <td class="actions">
+    {% if can_test and state in ('app', 'external') and not p.member_login_blocked %}
+    <form method="post" action="/profiles/{{ p.id }}/member/test"><button>{{ t('btn.login_test') }}</button></form>
+    {% endif %}
+    {% if state != 'none' %}
+    <form method="post" action="/profiles/{{ p.id }}/credentials/remove"
+          onsubmit="return confirm({{ t('confirm.cred_remove') | tojson }})"><button class="danger">{{ t('btn.cred_remove') }}</button></form>
+    {% endif %}
+    <form method="post" action="/profiles/{{ p.id }}/delete"
+          onsubmit="return confirm({{ t('confirm.delete_profile') | tojson }})"><button class="danger">{{ t('btn.delete') }}</button></form>
+  </td>
+</tr>
+{% else %}
+<tr><td colspan="4" class="muted">{{ t('profiles.empty') }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2>{{ t('profiles.new') }}</h2>
+<form method="post" action="/profiles" class="stack">
+  <label>{{ t('profiles.col_name') }}
+    <input name="name" value="{{ new_name or '' }}" required dir="auto" aria-label="{{ t('profiles.new_name_aria') }}">
+    <span class="small muted">{{ t('profiles.name_help') }}</span>
+  </label>
+  <p><button class="primary">{{ t('btn.create') }}</button></p>
+</form>
+{% if tg_offers.values() | select | list %}
+<script>
+(function () {
+  Array.prototype.forEach.call(document.querySelectorAll('.tg-pending'), function (box) {
+    var id = box.dataset.profile, conflict = box.dataset.conflict === '1';
+    var timer = setInterval(function () {
+      fetch('/profiles/' + id + '/telegram/status', {credentials: 'same-origin', cache: 'no-store'})
+        .then(function (r) { return r.json(); })
+        .then(function (st) {
+          if (!st.pending || st.linked || st.conflict !== conflict) { clearInterval(timer); location.reload(); }
+        })
+        .catch(function () {});
+    }, 3000);
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

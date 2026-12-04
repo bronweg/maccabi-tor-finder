@@ -1,0 +1,23 @@
+{
+  "findings_subject": "New appointments ({count}): {label}",
+  "findings_header": "Watch: {label}",
+  "finding_title": "{number}. {doctor}",
+  "finding_where": "{address}, {city}",
+  "finding_when": "{when}, {visit_type}",
+  "visit_clinic": "in clinic",
+  "visit_remote": "remote",
+  "failing_subject": "Monitoring is not working: {label}",
+  "failing_body": "Monitoring of the watch \"{label}\" is not working.\nError: {error}",
+  "recovered_subject": "Monitoring recovered: {label}",
+  "recovered_body": "Monitoring of the watch \"{label}\" is working again.",
+  "test_subject": "Test notification",
+  "test_body": "This is a test message from Maccabi Tor Finder. If you can read it, this channel works.",
+  "slots_member": "Free slots, {visit_type} (from the Maccabi member portal):",
+  "slots_more": "...and {count} more",
+  "slots_single": "Only the earliest slot is shown (from the public directory).",
+  "slots_unavailable": "The full list could not be loaded from the member portal; only the earliest slot from the public directory is shown.",
+  "member_failed_subject": "Member portal login failed: {profile}",
+  "member_failed_body": "The member portal login for the profile \"{profile}\" failed.\nWatches in hybrid mode keep working and will show only the earliest slot from the public directory.\nCheck the secret with the login details, then press \"Reset member login\" on the Profiles page.",
+  "tg_linked_subject": "Telegram connected: {profile}",
+  "tg_linked_body": "This chat is now connected to the profile \"{profile}\". Appointment notifications will arrive here."
+}

@@ -1,0 +1,23 @@
+{
+  "findings_subject": "Новые очереди ({count}): {label}",
+  "findings_header": "Поиск: {label}",
+  "finding_title": "{number}. {doctor}",
+  "finding_where": "{address}, {city}",
+  "finding_when": "{when}, {visit_type}",
+  "visit_clinic": "в клинике",
+  "visit_remote": "удалённо",
+  "failing_subject": "Мониторинг не работает: {label}",
+  "failing_body": "Мониторинг поиска «{label}» не работает.\nОшибка: {error}",
+  "recovered_subject": "Мониторинг восстановлен: {label}",
+  "recovered_body": "Мониторинг поиска «{label}» снова работает.",
+  "test_subject": "Тестовое уведомление",
+  "test_body": "Это тестовое сообщение от Maccabi Tor Finder. Если вы его читаете, канал работает.",
+  "slots_member": "Свободные слоты, {visit_type} (из личного кабинета Maccabi):",
+  "slots_more": "...и ещё {count}",
+  "slots_single": "Показан только ближайший слот (из публичного справочника).",
+  "slots_unavailable": "Полный список из личного кабинета загрузить не удалось; показан только ближайший слот из публичного справочника.",
+  "member_failed_subject": "Не удался вход в личный кабинет: {profile}",
+  "member_failed_body": "Вход в личный кабинет Maccabi для профиля «{profile}» не удался.\nПоиски в гибридном режиме продолжают работать и будут показывать только ближайший слот из публичного справочника.\nПроверьте секрет с данными для входа и нажмите «Сбросить вход в кабинет» на странице «Профили».",
+  "tg_linked_subject": "Telegram подключён: {profile}",
+  "tg_linked_body": "Этот чат подключён к профилю «{profile}». Уведомления о записях будут приходить сюда."
+}

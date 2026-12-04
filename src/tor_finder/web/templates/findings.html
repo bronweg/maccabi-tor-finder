@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import findings_table with context %}
+{% block title %}{{ t('page.findings') }} · {{ t('app.name') }}{% endblock %}
+{% block content %}
+<h1>{{ t('findings.heading') }}</h1>
+<p class="muted">{{ t('findings.note', limit=limit) }}</p>
+<nav class="filters" aria-label="{{ t('findings.filter_aria') }}">
+  <a class="btn" href="/findings?state=open" {% if state == 'open' %}aria-current="page"{% endif %}>{{ t('findings.filter_open', count=counts.open) }}</a>
+  <a class="btn" href="/findings?state=gone" {% if state == 'gone' %}aria-current="page"{% endif %}>{{ t('findings.filter_gone', count=counts.gone) }}</a>
+  <a class="btn" href="/findings?state=all" {% if state == 'all' %}aria-current="page"{% endif %}>{{ t('findings.filter_all', count=counts.all) }}</a>
+</nav>
+{{ findings_table(findings, labels) }}
+{% endblock %}

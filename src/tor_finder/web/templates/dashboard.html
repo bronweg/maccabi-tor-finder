@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import findings_table, cities_list with context %}
+{% block title %}{{ t('page.dashboard') }} · {{ t('app.name') }}{% endblock %}
+{% block content %}
+<h1>{{ t('dash.heading') }}</h1>
+<p><a class="btn" href="/watches/new">{{ t('btn.new_watch') }}</a></p>
+<div class="scroll">
+<table>
+<thead><tr>
+  <th>{{ t('col.profile') }}</th><th>{{ t('col.specialty') }}</th><th>{{ t('col.mode') }}</th><th>{{ t('col.cities_priority') }}</th><th>{{ t('col.status') }}</th>
+  <th>{{ t('col.last_check') }}</th><th>{{ t('col.actions') }}</th>
+</tr></thead>
+<tbody>
+{% for w in watches %}
+<tr class="{{ 'off' if not w.enabled }}">
+  <td dir="auto" class="c-profile" data-label="{{ t('col.profile') }}">{{ w.profile.name }}
+    {% if dest_counts.get(w.profile_id, 0) == 0 %}<div class="small bad">{{ t('dash.dest_none') }} <a href="/profiles">{{ t('nav.profiles') }}</a></div>
+    {% else %}<div class="small muted">{{ t('dash.dest_count', count=dest_counts[w.profile_id]) }}</div>{% endif %}</td>
+  <td dir="auto" class="c-specialty" data-label="{{ t('col.specialty') }}">{{ w.specialty_name }}</td>
+  <td data-label="{{ t('col.mode') }}">{{ t('mode.hybrid') if w.provider == hybrid_provider else t('mode.public') }}</td>
+  <td data-label="{{ t('col.cities_priority') }}">{{ cities_list(w.cities) }}</td>
+  <td class="c-status" data-label="{{ t('col.status') }}">
+    {% if not w.enabled %}<span class="badge off">{{ t('status.disabled') }}</span>{% endif %}
+    {% if w.status == 'failing' %}
+      <span class="badge bad">{{ t('status.failing') }}</span>
+      <div class="small"><bdi dir="auto">{{ w.last_error or t('dash.unknown_error') }}</bdi></div>
+      {% if w.retry_blocked %}<div class="small">{{ t('dash.retry_blocked') }}</div>
+      {% else %}<div class="small">{{ t('dash.next_check') }} <bdi dir="ltr">{{ w.next_check_at | dt }}</bdi></div>{% endif %}
+    {% else %}
+      <span class="badge good">{{ t('status.ok') }}</span>
+      {% if w.enabled %}<div class="small">{{ t('dash.next_check') }} <bdi dir="ltr">{{ w.next_check_at | dt }}</bdi></div>{% endif %}
+    {% endif %}
+    {% if w.provider == hybrid_provider %}
+      {% if w.profile.member_login_blocked %}
+      <div class="small bad">{{ t('dash.member_blocked') }} <a href="/profiles">{{ t('nav.profiles') }}</a></div>
+      {% endif %}
+      {% if w.detail_last_error %}
+      <div class="small bad">{{ t('dash.detail_error') }} <bdi dir="auto">{{ w.detail_last_error }}</bdi> ({{ t('dash.detail_failures', count=w.detail_fail_count) }})</div>
+      {% endif %}
+    {% endif %}
+  </td>
+  <td class="nowrap" data-label="{{ t('col.last_check') }}"><bdi dir="ltr">{{ w.last_checked_at | dt }}</bdi></td>
+  <td class="actions">
+    <form method="post" action="/watches/{{ w.id }}/toggle">
+      <input type="hidden" name="enabled" value="{{ '0' if w.enabled else '1' }}">
+      <button>{{ t('btn.disable') if w.enabled else t('btn.enable') }}</button>
+    </form>
+    <form method="post" action="/watches/{{ w.id }}/run"><button>{{ t('btn.run_now') }}</button></form>
+    {% if w.status == 'failing' %}
+    <form method="post" action="/watches/{{ w.id }}/reset"><button>{{ t('btn.reset') }}</button></form>
+    {% endif %}
+    <a class="btn" href="/watches/{{ w.id }}/edit">{{ t('btn.edit') }}</a>
+  </td>
+</tr>
+{% else %}
+<tr><td colspan="7" class="muted">{{ t('dash.empty') }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2>{{ t('dash.findings_open') }}</h2>
+<p class="muted small">{{ t('dash.findings_note') }}</p>
+{{ findings_table(findings, labels) }}
+<p><a href="/findings">{{ t('dash.all_findings') }}</a></p>
+{% endblock %}

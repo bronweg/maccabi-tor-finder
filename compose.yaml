@@ -1,0 +1,44 @@
+services:
+  tor-finder:
+    build:
+      context: .
+      # args:
+      #   WITH_BROWSER: "1"   # install Chromium; needed for hybrid mode (see README)
+    image: tor-finder:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # The UI has NO login of its own: publish it only to your authenticating reverse proxy, never to the internet.
+    environment:
+      TOR_FINDER_DB: /data/tor_finder.db
+      # Member logins entered in the web form are written here (a named volume, read-write).
+      # To use only external, read-only secret files instead, point this at /run/secrets.
+      TOR_FINDER_SECRETS_DIR: /credentials
+      # off | https (default) | insecure. "https" offers the credentials form only when the
+      # request came over HTTPS through a proxy listed in TOR_FINDER_TRUSTED_PROXIES.
+      # "insecure" allows plain HTTP for local testing only (warning in the page and log).
+      TOR_FINDER_CREDENTIALS_FORM: ${TOR_FINDER_CREDENTIALS_FORM:-https}
+      # Comma-separated IPs/CIDRs of your reverse proxy (its address on the Docker network),
+      # for example 172.18.0.0/16. Empty = no proxy trusted = the form is unavailable.
+      TOR_FINDER_TRUSTED_PROXIES: ${TOR_FINDER_TRUSTED_PROXIES:-}
+      TELEGRAM_BOT_TOKEN_FILE: /run/secrets/telegram_bot_token
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - tor_finder_data:/data
+      - tor_finder_credentials:/credentials
+    secrets:
+      - telegram_bot_token
+      - smtp_password
+
+volumes:
+  tor_finder_data:
+  tor_finder_credentials:
+
+secrets:
+  telegram_bot_token:
+    file: ./secrets/telegram_bot_token
+  smtp_password:
+    file: ./secrets/smtp_password

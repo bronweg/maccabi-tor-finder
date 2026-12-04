@@ -1,0 +1,53 @@
+{% macro booking(url) -%}
+{%- if safe_https(url) -%}
+<a href="{{ url }}" rel="noopener noreferrer" target="_blank">{{ t('common.book') }}</a>
+{%- else -%}
+<span class="muted">{{ t('common.no_link') }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro findings_table(findings, labels) %}
+<div class="scroll">
+<table>
+<thead><tr>
+  <th>{{ t('col.watch') }}</th><th>{{ t('col.doctor') }}</th><th>{{ t('col.city') }}</th><th>{{ t('col.address') }}</th><th>{{ t('col.type') }}</th>
+  <th>{{ t('col.slot') }}</th><th>{{ t('col.link') }}</th><th>{{ t('col.found_at') }}</th><th>{{ t('col.delivered') }}</th>
+</tr></thead>
+<tbody>
+{% for f in findings %}
+<tr class="{{ 'gone' if f.gone_at }}">
+  <td dir="auto" class="c-watch" data-label="{{ t('col.watch') }}">{{ labels.get(f.watch_id, '—') }}</td>
+  <td dir="auto" class="c-doctor" data-label="{{ t('col.doctor') }}">{{ f.doctor_name }}</td>
+  <td dir="auto" class="c-city" data-label="{{ t('col.city') }}">{{ f.city }}</td>
+  <td dir="auto" class="c-address" data-label="{{ t('col.address') }}">{{ f.address }}</td>
+  <td class="c-type" data-label="{{ t('col.type') }}">{{ t('visit.' ~ f.visit_type) }}</td>
+  <td class="nowrap c-slot" data-label="{{ t('col.slot') }}"><bdi dir="ltr">{{ f.slot | dt }}</bdi>
+    {% if f.gone_at %}
+    <div><span class="badge gone">{{ t('findings.taken') }}</span></div>
+    <div class="small muted">{{ t('findings.gone_at') }} <bdi dir="ltr">{{ f.gone_at | dt }}</bdi></div>
+    {% else %}
+    <div class="small muted">{{ t('findings.last_confirmed') }} <bdi dir="ltr">{{ (f.last_seen_at or f.found_at) | hm }}</bdi></div>
+    {% if f.extra_slots %}
+    <details class="more-slots">
+      <summary>{{ t('findings.more_slots', count=f.extra_slots | length) }}</summary>
+      <p class="small muted">{{ t('findings.slots_read_at') }} <bdi dir="ltr">{{ f.found_at | dt }}</bdi></p>
+      <ul>{% for day, times in f.extra_slots | slot_days %}<li><bdi dir="ltr">{{ day }}: {{ times }}</bdi></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% endif %}
+  </td>
+  <td class="c-link" data-label="{{ t('col.link') }}">{% if f.gone_at %}<span class="muted">{{ t('common.dash') }}</span>{% else %}{{ booking(f.booking_url) }}{% endif %}</td>
+  <td class="nowrap c-found" data-label="{{ t('col.found_at') }}"><bdi dir="ltr">{{ f.found_at | dt }}</bdi></td>
+  <td class="c-delivered" data-label="{{ t('col.delivered') }}">{% if f | attr('delivered') is not defined or f.delivered %}{{ t('common.yes') }}{% else %}<span class="bad">{{ t('common.no') }}</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="9" class="muted">{{ t('findings.empty') }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro cities_list(cities) %}
+<ol class="cities">{% for c in cities %}<li dir="auto">{{ c.name }}</li>{% endfor %}</ol>
+{% endmacro %}

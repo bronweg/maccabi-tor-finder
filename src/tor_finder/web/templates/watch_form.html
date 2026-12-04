@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}{{ t('page.watch_edit') if watch else t('page.watch_new') }} · {{ t('app.name') }}{% endblock %}
+{% block content %}
+<h1>{{ t('page.watch_edit') if watch else t('page.watch_new') }}</h1>
+{% if catalogue_error %}
+  <p class="flash err" role="alert">{{ catalogue_error }}</p>
+  <p><a href="{{ path }}">{{ t('form.retry') }}</a> · <a href="/watches">{{ t('form.back_to_watches') }}</a></p>
+{% elif not profiles %}
+  <p class="flash err">{{ t('form.need_profile') }} <a href="/profiles">{{ t('nav.profiles') }}</a></p>
+{% else %}
+<form method="post" action="{{ '/watches/%d' % watch.id if watch else '/watches' }}" class="stack" id="watch-form">
+  <label>{{ t('col.profile') }}
+    <select name="profile_id" required>
+      <option value="">{{ t('common.dash') }}</option>
+      {% for p in profiles %}
+      <option value="{{ p.id }}" data-secret="{{ '1' if secret_ok.get(p.id) else '0' }}" {{ 'selected' if form.profile_id == p.id|string }}>{{ p.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  {% for p in profiles %}
+  <p class="small dest-hint {{ 'muted' if dest_counts.get(p.id, 0) else 'bad' }}" data-profile="{{ p.id }}" {{ 'hidden' if form.profile_id != p.id|string }}>{{ t('form.dest_count', count=dest_counts[p.id]) if dest_counts.get(p.id, 0) else t('form.dest_none') }}</p>
+  {% endfor %}
+
+  <fieldset id="mode-fieldset">
+    <legend>{{ t('form.mode_legend') }}</legend>
+    <label class="check">
+      <input type="radio" name="provider" value="public" {{ 'checked' if not (form.provider == hybrid_provider and hybrid_ok) }}>
+      <span><strong>{{ t('mode.public') }}</strong> — {{ t('form.mode_public_help') }}</span>
+    </label>
+    <label class="check">
+      <input type="radio" name="provider" value="hybrid" id="mode-hybrid" {{ 'checked' if form.provider == hybrid_provider and hybrid_ok }} {{ 'disabled' if not hybrid_ok }}>
+      <span><strong>{{ t('mode.hybrid') }}</strong> — {{ t('form.mode_hybrid_help') }}</span>
+    </label>
+    <p class="muted small" id="hybrid-unavailable" {{ 'hidden' if hybrid_available }}>{{ t('form.hybrid_unavailable') }}</p>
+    <p class="muted small" id="hybrid-no-secret" {{ 'hidden' if not hybrid_available or hybrid_ok }}>{{ t('form.hybrid_no_secret') }}</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ t('col.specialty') }}</legend>
+    <input type="search" id="specialty-filter" placeholder="{{ t('form.specialty_filter') }}" dir="auto" autocomplete="off">
+    <select name="specialty_code" id="specialty-select" size="8" dir="auto" required>
+      {% for code, name in specialties %}
+      <option value="{{ code }}" {{ 'selected' if form.specialty_code == code }}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ t('form.cities_legend') }}</legend>
+    <noscript><p class="flash err">{{ t('form.no_js') }}</p></noscript>
+    <p class="muted small">{{ t('form.cities_hint') }}</p>
+    <ol id="city-selected" class="picked">
+      {% for c in form.cities %}
+      <li data-code="{{ c.code }}">
+        <input type="hidden" name="city" value="{{ c.code }}">
+        <span dir="auto" class="name">{{ c.name }}</span>
+        <button type="button" data-act="up" title="{{ t('js.move_up') }}">↑</button>
+        <button type="button" data-act="down" title="{{ t('js.move_down') }}">↓</button>
+        <button type="button" data-act="del" title="{{ t('js.remove') }}">✕</button>
+      </li>
+      {% endfor %}
+    </ol>
+    <input type="search" id="city-filter" placeholder="{{ t('form.city_filter') }}" dir="auto" autocomplete="off">
+    <ul id="city-options" class="options">
+      {% for c in cities %}
+      <li><button type="button" data-code="{{ c.code }}" data-name="{{ c.name }}" dir="auto">{{ c.name }}</button></li>
+      {% endfor %}
+    </ul>
+  </fieldset>
+
+  <label>{{ t('col.visit_type') }}
+    <select name="visit_type">
+      {% for value in ['any', 'clinic', 'remote'] %}
+      <option value="{{ value }}" {{ 'selected' if form.visit_type == value }}>{{ t('visit.' ~ value) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ t('form.not_later') }}
+    <input type="date" name="not_later_than" value="{{ form.not_later_than }}">
+  </label>
+  <label>{{ t('form.interval', min=min_interval) }}
+    <input type="number" name="interval_minutes" min="{{ min_interval }}" value="{{ form.interval_minutes }}" required inputmode="numeric">
+    <span class="small muted">{{ t('form.interval_help') }}</span>
+  </label>
+
+
+  <label class="check"><input type="checkbox" name="enabled" {{ 'checked' if form.enabled }}> {{ t('form.enabled') }}</label>
+  <p><button class="primary">{{ t('btn.save') }}</button> <a href="/watches">{{ t('btn.cancel') }}</a></p>
+</form>
+<script>
+(function () {
+  var MSG = {{ {'up': t('js.move_up'), 'down': t('js.move_down'), 'del': t('js.remove')} | tojson }};
+  var sel = document.getElementById('city-selected');
+  var opts = document.getElementById('city-options');
+  var cf = document.getElementById('city-filter');
+  function has(code) { return sel.querySelector('li[data-code="' + CSS.escape(code) + '"]'); }
+  function add(code, name) {
+    if (has(code)) return;
+    var li = document.createElement('li');
+    li.dataset.code = code;
+    var h = document.createElement('input'); h.type = 'hidden'; h.name = 'city'; h.value = code;
+    var s = document.createElement('span'); s.className = 'name'; s.setAttribute('dir', 'auto'); s.textContent = name;
+    li.appendChild(h); li.appendChild(s);
+    [['up', '↑', MSG.up], ['down', '↓', MSG.down], ['del', '✕', MSG.del]].forEach(function (b) {
+      var btn = document.createElement('button'); btn.type = 'button'; btn.dataset.act = b[0];
+      btn.textContent = b[1]; btn.title = b[2]; li.appendChild(btn);
+    });
+    sel.appendChild(li);
+  }
+  opts.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (b) add(b.dataset.code, b.dataset.name);
+  });
+  sel.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var li = b.closest('li');
+    if (b.dataset.act === 'up' && li.previousElementSibling) sel.insertBefore(li, li.previousElementSibling);
+    if (b.dataset.act === 'down' && li.nextElementSibling) sel.insertBefore(li.nextElementSibling, li);
+    if (b.dataset.act === 'del') li.remove();
+  });
+  cf.addEventListener('input', function () {
+    var q = cf.value.trim().toLowerCase();
+    Array.prototype.forEach.call(opts.children, function (li) {
+      li.hidden = q && li.firstElementChild.dataset.name.toLowerCase().indexOf(q) === -1;
+    });
+  });
+  var HYBRID = {{ 'true' if hybrid_available else 'false' }};
+  var profile = document.querySelector('select[name="profile_id"]');
+  var hybrid = document.getElementById('mode-hybrid');
+  var noSecret = document.getElementById('hybrid-no-secret');
+  function syncMode() {
+    var opt = profile.options[profile.selectedIndex];
+    var ok = HYBRID && opt && opt.dataset.secret === '1';
+    hybrid.disabled = !ok;
+    noSecret.hidden = !HYBRID || ok;
+    if (!ok && hybrid.checked) document.querySelector('input[name="provider"][value="public"]').checked = true;
+  }
+  function syncDest() {
+    Array.prototype.forEach.call(document.querySelectorAll('.dest-hint'), function (p) {
+      p.hidden = p.dataset.profile !== profile.value;
+    });
+  }
+  profile.addEventListener('change', syncMode);
+  profile.addEventListener('change', syncDest);
+  var ss = document.getElementById('specialty-select');
+  var sf = document.getElementById('specialty-filter');
+  var all = Array.prototype.map.call(ss.options, function (o) { return [o.value, o.text]; });
+  sf.addEventListener('input', function () {
+    var q = sf.value.trim().toLowerCase(), cur = ss.value;
+    ss.innerHTML = '';
+    all.forEach(function (p) {
+      if (p[0] === cur || !q || p[1].toLowerCase().indexOf(q) !== -1) {
+        var o = new Option(p[1], p[0]); o.selected = p[0] === cur; ss.add(o);
+      }
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

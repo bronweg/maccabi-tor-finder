@@ -1,0 +1,23 @@
+{
+  "findings_subject": "נמצאו תורים חדשים ({count}): {label}",
+  "findings_header": "חיפוש: {label}",
+  "finding_title": "{number}. {doctor}",
+  "finding_where": "{address}, {city}",
+  "finding_when": "{visit_type}, {when}",
+  "visit_clinic": "במרפאה",
+  "visit_remote": "מרחוק",
+  "failing_subject": "הניטור אינו פועל: {label}",
+  "failing_body": "הניטור של החיפוש \"{label}\" אינו פועל.\nשגיאה:\n{error}",
+  "recovered_subject": "הניטור חזר לפעול: {label}",
+  "recovered_body": "הניטור של החיפוש \"{label}\" פועל שוב.",
+  "test_subject": "הודעת בדיקה",
+  "test_body": "זוהי הודעת בדיקה מ-Maccabi Tor Finder. אם קראתם אותה, הערוץ פועל.",
+  "slots_member": "מועדים פנויים ({visit_type}, מתוך האזור האישי של מכבי):",
+  "slots_more": "...ועוד {count} מועדים",
+  "slots_single": "מוצג רק המועד הקרוב ביותר (מהמדריך הציבורי).",
+  "slots_unavailable": "לא ניתן היה לטעון את הרשימה המלאה מהאזור האישי; מוצג רק המועד הקרוב ביותר מהמדריך הציבורי.",
+  "member_failed_subject": "הכניסה לאזור האישי של מכבי נכשלה: {profile}",
+  "member_failed_body": "הכניסה לאזור האישי של מכבי עבור הפרופיל \"{profile}\" נכשלה.\nמעקבים במצב משולב ממשיכים לפעול ויציגו רק את המועד הקרוב ביותר מהמדריך הציבורי.\nבדקו את הסוד עם פרטי הכניסה ולחצו על \"איפוס הכניסה לאזור האישי\" בעמוד הפרופילים.",
+  "tg_linked_subject": "טלגרם חובר: {profile}",
+  "tg_linked_body": "הצ׳אט הזה חובר לפרופיל \"{profile}\". התראות על תורים יגיעו לכאן."
+}

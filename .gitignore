@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.egg-info/
+*.db
+*.har
+secrets/*
+!secrets/README.md
+.env
+har-capture/
+data/

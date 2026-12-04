@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ t('page.error') }} · {{ t('app.name') }}{% endblock %}
+{% block content %}
+<h1>{{ t('page.error') }}</h1>
+<p class="flash err">{{ message }}</p>
+<p><a href="/">{{ t('common.to_home') }}</a></p>
+{% endblock %}

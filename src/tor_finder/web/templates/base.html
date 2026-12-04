@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ t('app.name') }}{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <strong class="brand">{{ t('app.name') }}</strong>
+  <nav>
+    <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>{{ t('nav.home') }}</a>
+    <a href="/watches" {% if path.startswith('/watches') %}aria-current="page"{% endif %}>{{ t('nav.watches') }}</a>
+    <a href="/profiles" {% if path.startswith('/profiles') %}aria-current="page"{% endif %}>{{ t('nav.profiles') }}</a>
+    <a href="/findings" {% if path.startswith('/findings') %}aria-current="page"{% endif %}>{{ t('nav.findings') }}</a>
+  </nav>
+  <form method="post" action="/language" class="langs" aria-label="{{ t('nav.language') }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {% for code, native in languages.items() %}
+    <button name="lang" value="{{ code }}" lang="{{ code }}" class="lang {{ 'current' if code == lang }}" {% if code == lang %}aria-current="true"{% endif %}>{{ native }}</button>
+    {% endfor %}
+  </form>
+</header>
+<main>
+{% if notice %}<p class="flash ok" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="flash err" role="alert">{{ error }}</p>{% endif %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>
