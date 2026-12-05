@@ -174,9 +174,8 @@ def test_the_script_remembers_per_profile_and_never_fights_a_forced_section(env)
     env.service.create_profile("Dana")
     page = env.client.get("/profiles").text
     assert "localStorage" in page and "tor-finder:profile-open:" in page
-    assert (
-        "!d.hasAttribute('data-force-open')" in page
-    )  # a remembered choice never overrides feedback
+    # a remembered choice never overrides feedback
+    assert "!d.hasAttribute('data-force-open')" in page
     assert "d.dataset.profile" in page  # keyed by profile id only
     # the page reload while a Telegram link is pending keeps the section the user works in
     env.client.post("/profiles/1/telegram/connect")

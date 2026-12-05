@@ -500,9 +500,8 @@ def create_app(
             )
         return {
             "choice": choice,
-            "param": ""
-            if choice == default
-            else f"&{FILTER_PARAM}={choice}",  # carried by other links
+            # carried by other links
+            "param": "" if choice == default else f"&{FILTER_PARAM}={choice}",
             "ids": ids,
             "options": options,
             "show": len(visible) > 1,

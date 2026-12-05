@@ -233,9 +233,8 @@ class Access:
 
     def update_watch(self, watch_id: int, data: WatchData) -> Watch:
         self.watch(watch_id)
-        self.profile(
-            data.profile_id
-        )  # the target profile too: a watch cannot be moved to a foreign one
+        # the target profile too: a watch cannot be moved to a foreign one
+        self.profile(data.profile_id)
         return self._service.update_watch(watch_id, data)
 
     def set_watch_enabled(self, watch_id: int, enabled: bool) -> Watch:

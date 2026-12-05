@@ -203,9 +203,8 @@ def test_the_choice_is_remembered_in_a_lax_cookie_holding_nothing_personal(world
     cookie = r.headers["set-cookie"]
     assert cookie.startswith("pf=2;") and "SameSite=lax" in cookie and "HttpOnly" in cookie
     assert "alice" not in cookie
-    page = env.client.get(
-        "/findings?state=all"
-    ).text  # no parameter: the cookie decides, on any page
+    # no parameter: the cookie decides, on any page
+    page = env.client.get("/findings?state=all").text
     assert "Dr Two" in page and "Dr One" not in page
     assert "set-cookie" not in env.client.get("/").headers  # only an explicit choice sets it
     env.client.get("/?show=all")
@@ -307,12 +306,8 @@ def test_the_viewer_sees_no_profile_entry_and_no_filter_on_the_profiles_page(wor
 
 def test_the_profile_filter_on_the_profiles_page(world, tmp_path):
     env = open_as(tmp_path, world, "admin")
-    assert profile_ids(env.client.get("/profiles").text) == [
-        1,
-        2,
-        3,
-        4,
-    ]  # an administrator owns none
+    # an administrator owns none
+    assert profile_ids(env.client.get("/profiles").text) == [1, 2, 3, 4]
     env.client.post("/profiles", data={"name": "Rooty"})  # now root owns a profile
     page = env.client.get("/profiles").text
     assert profile_ids(page) == [5]  # the default is "mine"

@@ -182,9 +182,8 @@ def test_share_suggestions_reveal_only_relations_the_viewer_already_has():
     assert Access(svc, ALICE).share_candidates(2) == ["vera"]
     assert Access(svc, BOB).share_candidates(3) == []  # zed is shared already
     mine = svc.create_profile("V", owner="vera")
-    assert Access(svc, VERA).share_candidates(mine.id) == [
-        "alice"
-    ]  # alice shares profile 1 with her
+    # alice shares profile 1 with her
+    assert Access(svc, VERA).share_candidates(mine.id) == ["alice"]
     for who, pid in ((VERA, 1), (BOB, 1)):  # not manageable: not even suggestions
         with pytest.raises(NotFoundError):
             Access(svc, who).share_candidates(pid)
