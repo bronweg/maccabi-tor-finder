@@ -128,6 +128,7 @@ def test_a_provider_error_quoting_the_secret_name_is_masked(env):
     env.seed_hybrid(secret="typed-by-mistake")
     env.provider.results["1"] = [make_offer()]
     env.detail.error = ProviderAuthError("credentials 'typed-by-mistake' not found")
+
     # FakeDetailProvider of the web helpers returns slots; make it raise instead
     async def boom(ref, offer):
         raise env.detail.error

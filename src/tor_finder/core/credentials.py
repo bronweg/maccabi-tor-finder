@@ -23,11 +23,7 @@ def derived_name(profile_id: int) -> str:
 
 def valid_id_number(value: str) -> bool:
     """ASCII digits only, 5 to 9 of them (no checksum on purpose)."""
-    return (
-        value.isascii()
-        and value.isdigit()
-        and ID_MIN_DIGITS <= len(value) <= ID_MAX_DIGITS
-    )
+    return value.isascii() and value.isdigit() and ID_MIN_DIGITS <= len(value) <= ID_MAX_DIGITS
 
 
 def valid_password(value: str) -> bool:

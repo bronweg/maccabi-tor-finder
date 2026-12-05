@@ -47,7 +47,7 @@ def test_findings_card_has_the_important_cells_marked(env, lang):
     env.client.cookies.set("lang", lang)
     page = env.client.get("/findings").text
     for cls in ("c-slot", "c-doctor", "c-city", "c-address", "c-type", "c-link"):
-        assert f'class="{cls}"' in page or f" {cls}\"" in page, cls
+        assert f'class="{cls}"' in page or f' {cls}"' in page, cls
     assert f'data-label="{tr("col.slot", lang)}"' in page
 
 

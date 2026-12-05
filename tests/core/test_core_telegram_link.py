@@ -62,7 +62,10 @@ def make(**kw):
 
 def channels(env):
     with env.sf() as s:
-        return [(c.profile_id, c.kind, c.target, c.enabled, c.language) for c in s.scalars(select(Channel))]
+        return [
+            (c.profile_id, c.kind, c.target, c.enabled, c.language)
+            for c in s.scalars(select(Channel))
+        ]
 
 
 async def test_valid_code_links_the_chat_and_confirms_in_the_link_language(caplog):
@@ -74,12 +77,14 @@ async def test_valid_code_links_the_chat_and_confirms_in_the_link_language(caplo
     tg.batches = [[message(10, f"/start {offer.code}")]]
     assert await linker.poll_once() == 1
     assert channels(env) == [(1, "telegram", "4242", True, "he")]
-    (target, note), = tg.sent
+    ((target, note),) = tg.sent
     assert target == "4242" and "Dana" in note.body and "חובר" in note.subject
     assert linker.pending_count() == 0 and linker.offer_for(1) is None
     assert linker.recently_linked(1) and linker.status(1) == {
         "pending": False, "linked": True, "conflict": False}  # fmt: skip
-    assert offer.code not in caplog.text and "4242" not in caplog.text and "/start" not in caplog.text
+    assert (
+        offer.code not in caplog.text and "4242" not in caplog.text and "/start" not in caplog.text
+    )
     assert "telegram linked for profile 1" in caplog.text
 
 
@@ -93,7 +98,9 @@ async def test_the_code_is_stored_hashed_and_get_me_is_called_once():
         assert rows[1].code_hash == hashlib.sha256(first.code.encode()).hexdigest()
         assert rows[1].created_at == T0 and rows[2].code_hash != rows[1].code_hash
     with env.sf() as s:
-        dump = " ".join(str(v) for row in s.execute(text("SELECT * FROM telegram_links")) for v in row)
+        dump = " ".join(
+            str(v) for row in s.execute(text("SELECT * FROM telegram_links")) for v in row
+        )
     assert first.code not in dump and second.code not in dump
 
 
@@ -150,9 +157,14 @@ async def test_two_profiles_pending_at_once_are_linked_independently():
     dana = await linker.create(1, "en")
     eli = await linker.create(2, "ru")
     assert linker.pending_count() == 2
-    tg.batches = [[message(1, f"/start@torbot {eli.code}", 222), message(2, f"/start {dana.code}", 111)]]
+    tg.batches = [
+        [message(1, f"/start@torbot {eli.code}", 222), message(2, f"/start {dana.code}", 111)]
+    ]
     assert await linker.poll_once() == 2
-    assert sorted(channels(env)) == [(1, "telegram", "111", True, "en"), (2, "telegram", "222", True, "ru")]
+    assert sorted(channels(env)) == [
+        (1, "telegram", "111", True, "en"),
+        (2, "telegram", "222", True, "ru"),
+    ]
     assert {t for t, _ in tg.sent} == {"111", "222"}
 
 
@@ -170,7 +182,11 @@ async def test_a_new_code_for_a_profile_replaces_its_previous_one():
 async def test_an_existing_disabled_destination_is_enabled_not_duplicated():
     env, tg, linker = make()
     with env.sf() as s:
-        s.add(Channel(profile_id=1, name="t", kind="telegram", target="4242", enabled=False, language="he"))
+        s.add(
+            Channel(
+                profile_id=1, name="t", kind="telegram", target="4242", enabled=False, language="he"
+            )
+        )
         s.commit()
     offer = await linker.create(1, "ru")
     tg.batches = [[message(1, f"/start {offer.code}")]]

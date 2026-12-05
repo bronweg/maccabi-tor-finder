@@ -186,7 +186,9 @@ class Service:
             return "missing"
         return "app" if name == credentials.derived_name(profile.id) else "external"
 
-    async def set_member_credentials(self, profile_id: int, id_number: str, password: str) -> Profile:
+    async def set_member_credentials(
+        self, profile_id: int, id_number: str, password: str
+    ) -> Profile:
         """Write ``profile-<id>`` and point the profile at it (set or replace).
 
         An external file the profile used before is left alone. A new login clears a block.
@@ -211,7 +213,9 @@ class Service:
             profile.member_last_error = None
             s.commit()
         await self._forget_provider_state(name)
-        logger.info("profile %s: member credentials %s", profile_id, "replaced" if replaced else "set")
+        logger.info(
+            "profile %s: member credentials %s", profile_id, "replaced" if replaced else "set"
+        )
         return profile
 
     async def remove_member_credentials(self, profile_id: int) -> Profile:
@@ -265,7 +269,9 @@ class Service:
         except ProviderAuthError as exc:
             outcome, error = "failed", exc
         except ProviderError as exc:
-            limited = getattr(exc, "retry_after", None) is not None or "rate-limit" in str(exc).lower()
+            limited = (
+                getattr(exc, "retry_after", None) is not None or "rate-limit" in str(exc).lower()
+            )
             outcome, error = ("busy" if limited else "error"), exc
         except Exception as exc:  # noqa: BLE001 - a provider bug must not become a 500
             outcome, error = "error", exc
@@ -299,13 +305,17 @@ class Service:
         """
         changed: list[int] = []
         with self._sf() as s:
-            for profile in s.scalars(select(Profile).where(Profile.credentials_secret.is_not(None))):
+            for profile in s.scalars(
+                select(Profile).where(Profile.credentials_secret.is_not(None))
+            ):
                 if self.credentials_file_exists(profile.credentials_secret):
                     continue
                 profile.credentials_secret = None
                 profile.member_login_blocked = False
                 profile.member_last_error = None
-                for watch in s.scalars(select(Watch).where(Watch.profile_id == profile.id)).unique():
+                for watch in s.scalars(
+                    select(Watch).where(Watch.profile_id == profile.id)
+                ).unique():
                     watch.detail_fail_count = 0
                     watch.detail_last_error = None
                     if watch.provider == HYBRID_PROVIDER:
@@ -463,7 +473,9 @@ class Service:
             s.commit()
         if app_file:  # only the file the application created, never an external one
             try:
-                credentials.remove_credentials(self.secrets_dir(), credentials.derived_name(profile_id))
+                credentials.remove_credentials(
+                    self.secrets_dir(), credentials.derived_name(profile_id)
+                )
             except OSError:
                 logger.warning("profile %s: its credentials file could not be deleted", profile_id)
 
@@ -485,7 +497,9 @@ class Service:
         """``{profile_id: number of enabled destinations}`` for every profile."""
         with self._sf() as s:
             counts = {pid: 0 for pid in s.scalars(select(Profile.id))}
-            for profile_id in s.scalars(select(Channel.profile_id).where(Channel.enabled.is_(True))):
+            for profile_id in s.scalars(
+                select(Channel.profile_id).where(Channel.enabled.is_(True))
+            ):
                 counts[profile_id] = counts.get(profile_id, 0) + 1
             return counts
 
@@ -506,7 +520,9 @@ class Service:
             profile = _get(s, Profile, profile_id)
             key = target.lower() if kind == ChannelKind.EMAIL.value else target
             for other in profile.channels:
-                other_key = other.target.lower() if kind == ChannelKind.EMAIL.value else other.target
+                other_key = (
+                    other.target.lower() if kind == ChannelKind.EMAIL.value else other.target
+                )
                 if other.kind == kind and other_key == key:
                     raise ValidationError("destination already exists")
             channel = Channel(
