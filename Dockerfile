@@ -4,11 +4,11 @@
 FROM python:3.12-slim AS build
 ARG WITH_BROWSER=0
 WORKDIR /src
-COPY pyproject.toml ./
+COPY pyproject.toml constraints.txt ./
 COPY src ./src
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir . \
-    && if [ "$WITH_BROWSER" = "1" ]; then /opt/venv/bin/pip install --no-cache-dir ".[tools]"; fi
+    && /opt/venv/bin/pip install --no-cache-dir -c constraints.txt . \
+    && if [ "$WITH_BROWSER" = "1" ]; then /opt/venv/bin/pip install --no-cache-dir -c constraints.txt ".[tools]"; fi
 
 FROM python:3.12-slim
 ARG WITH_BROWSER=0
