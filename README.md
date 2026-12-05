@@ -150,7 +150,10 @@ The script creates `.venv` on the first run (dev and tools extras, pinned by
 `constraints.txt`, plus Chromium), loads `.env` if there is one, uses the files in
 `secrets/` like `compose.yaml` does, and starts the service on `127.0.0.1:8080` with the
 database in `data/tor_finder.db` and member logins in `data/secrets/`. Any setting can be
-overridden in `.env` or the environment. To set it up by hand instead:
+overridden in `.env` or the environment; as with compose, the environment wins, and `.env`
+is read as `KEY=VALUE` lines, not run as a shell script. The venv is made with
+`python3.12`; to use another interpreter (3.12 or newer), run
+`PYTHON=python3.13 ./run-local.sh` the first time. To set it up by hand instead:
 
 ```sh
 python3.12 -m venv .venv
