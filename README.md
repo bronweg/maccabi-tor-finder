@@ -211,9 +211,9 @@ Tests, linter and formatter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src te
 `.venv/bin/ruff format src tests tools` (CI runs `ruff format --check`).
 
 Git hooks: install [pre-commit](https://pre-commit.com) and run `pre-commit install` once.
-The hooks (`.pre-commit-config.yaml`) run ruff check and format, yamlfmt, shellcheck, gitleaks
-and the standard file checks on every commit; `pre-commit run --all-files` runs them on the whole
-tree.
+The hooks (`.pre-commit-config.yaml`) run ruff check and format, yamlfmt, yamllint, shellcheck,
+gitleaks and the standard file checks on every commit; `pre-commit run --all-files` runs them on
+the whole tree.
 Keep the ruff hook's `rev` at the `ruff` version pinned in `constraints.txt`.
 
 Existing local database files are upgraded at startup: `core/db.py` adds the columns
