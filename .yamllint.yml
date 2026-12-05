@@ -13,16 +13,10 @@ rules:
   comments:
     min-spaces-from-content: 1
 
-  # GitHub Actions uses "on" as a key.
+  # GitHub Actions uses "on" as a key; values must still be true/false.
   truthy:
-    allowed-values:
-      - "true"
-      - "false"
-      - "on"
-      - "off"
-      - "yes"
-      - "no"
-    check-keys: true
+    level: error
+    check-keys: false
 
   empty-values:
     forbid-in-block-mappings: false

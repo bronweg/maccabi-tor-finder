@@ -44,6 +44,30 @@ jobs:
       - name: Test
         run: pytest -q
 
+  pre-commit:
+    name: Pre-commit hooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # no-commit-to-branch fails on main by design; CI never commits.
+      - name: Run hooks
+        env:
+          SKIP: no-commit-to-branch
+        run: |
+          python -m pip install pre-commit==4.7.0
+          pre-commit run --all-files --show-diff-on-failure
+
   image:
     name: Build image (no push)
     runs-on: ubuntu-latest
