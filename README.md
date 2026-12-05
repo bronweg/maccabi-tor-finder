@@ -143,6 +143,16 @@ calls `/healthz`).
 ## Run locally
 
 ```sh
+./run-local.sh
+```
+
+The script creates `.venv` on the first run (dev and tools extras, pinned by
+`constraints.txt`, plus Chromium), loads `.env` if there is one, uses the files in
+`secrets/` like `compose.yaml` does, and starts the service on `127.0.0.1:8080` with the
+database in `data/tor_finder.db` and member logins in `data/secrets/`. Any setting can be
+overridden in `.env` or the environment. To set it up by hand instead:
+
+```sh
 python3.12 -m venv .venv
 .venv/bin/pip install -c constraints.txt -e '.[dev]'
 export TOR_FINDER_DB=./tor_finder.db TOR_FINDER_HOST=127.0.0.1 TOR_FINDER_PORT=8080

@@ -40,8 +40,9 @@ def build_notifiers_from_env(env: Mapping[str, str] = os.environ) -> dict[str, N
         name: _read(env, name)
         for name in ("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM")
     }
-    port_raw = _read(env, "SMTP_PORT")
-    if any(smtp.values()) or port_raw:
+    # SMTP_PORT alone does not enable email: compose.yaml always sets it (default 587).
+    if any(smtp.values()):
+        port_raw = _read(env, "SMTP_PORT")
         for name, value in smtp.items():
             if not value:
                 raise ValueError(f"SMTP is partly configured: {name} is missing")

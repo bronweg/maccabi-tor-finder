@@ -18,6 +18,11 @@ def test_empty_values_count_as_unset():
     assert build_notifiers_from_env({"TELEGRAM_BOT_TOKEN": "", "SMTP_HOST": ""}) == {}
 
 
+def test_a_port_alone_does_not_configure_email():
+    # compose.yaml always sets SMTP_PORT (default 587), also when email is not used.
+    assert build_notifiers_from_env({"SMTP_PORT": "587", "SMTP_HOST": ""}) == {}
+
+
 def test_telegram_only():
     result = build_notifiers_from_env({"TELEGRAM_BOT_TOKEN": "tok"})
     assert set(result) == {"telegram"}
