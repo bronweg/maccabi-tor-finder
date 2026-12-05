@@ -1,5 +1,6 @@
 """Optional member provider wiring in main.py."""
 
+import importlib.machinery
 import logging
 import sys
 import types
@@ -7,8 +8,25 @@ import types
 from tor_finder import main
 
 
+def _fake_playwright(monkeypatch):
+    """Make ``playwright`` look installed, whether or not it is."""
+    module = types.ModuleType("playwright")
+    module.__spec__ = importlib.machinery.ModuleSpec("playwright", None)
+    monkeypatch.setitem(sys.modules, "playwright", module)
+
+
+def test_hybrid_mode_is_not_offered_without_playwright(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="tor_finder")
+    monkeypatch.setitem(sys.modules, "playwright", None)  # not installed
+
+    assert main.build_detail_providers() == {}
+    assert "hybrid mode is not available (playwright is not installed)" in caplog.text
+    assert "hybrid mode is available" not in caplog.text
+
+
 def test_hybrid_mode_is_offered_only_when_the_member_module_imports(monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="tor_finder")
+    _fake_playwright(monkeypatch)
 
     monkeypatch.setitem(sys.modules, "tor_finder.providers.member", None)  # import fails
     assert main.build_detail_providers() == {}
@@ -29,6 +47,7 @@ def test_hybrid_mode_is_offered_only_when_the_member_module_imports(monkeypatch,
 
 def test_a_provider_that_cannot_be_constructed_disables_hybrid_mode(monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="tor_finder")
+    _fake_playwright(monkeypatch)
     fake = types.ModuleType("tor_finder.providers.member")
 
     class MemberSlotProvider:

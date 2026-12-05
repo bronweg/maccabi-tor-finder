@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.util
 import inspect
 import logging
 import os
@@ -48,7 +49,11 @@ def build_detail_providers() -> dict[str, SlotDetailProvider]:
 
     The module may be missing and Playwright may be absent in a slim image; in both
     cases hybrid mode is simply not offered and public monitoring is unaffected.
+    The member module imports Playwright lazily, so its absence is checked here.
     """
+    if importlib.util.find_spec("playwright") is None:
+        logger.info("hybrid mode is not available (playwright is not installed)")
+        return {}
     try:
         from tor_finder.providers.member import MemberSlotProvider
 

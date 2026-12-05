@@ -132,7 +132,7 @@ The monitoring engine and the notifications do not depend on who is logged in.
 1. Create the secret files, see `secrets/README.md` (both files must exist, they may
    be empty).
 2. For email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME` and `SMTP_FROM` in a
-   `.env` file next to `compose.yaml`.
+   `.env` file next to `compose.yaml` (`cp .env.example .env` lists every setting).
 3. `docker compose up -d --build`
 4. Open `http://<host-address>:8080`.
 
@@ -144,13 +144,28 @@ calls `/healthz`).
 
 ```sh
 python3.12 -m venv .venv
-.venv/bin/pip install -e '.[dev]'
+.venv/bin/pip install -c constraints.txt -e '.[dev]'
 export TOR_FINDER_DB=./tor_finder.db TOR_FINDER_HOST=127.0.0.1 TOR_FINDER_PORT=8080
+export TOR_FINDER_SECRETS_DIR=./data/secrets
 .venv/bin/python -m tor_finder.main
 ```
 
-If `pyproject.toml` defines the script `tor-finder = "tor_finder.main:main"`, you can
-run `.venv/bin/tor-finder` instead of the last line.
+`.venv/bin/tor-finder` does the same as the last line.
+
+`constraints.txt` pins every dependency; the Dockerfile and CI install with it too. After
+changing dependencies in `pyproject.toml`, regenerate it with the command at its top.
+
+To try hybrid mode locally, also install the browser and allow the credentials form over
+plain HTTP (only on your own machine, see [Credentials](#credentials)):
+
+```sh
+.venv/bin/pip install -c constraints.txt -e '.[dev,tools]'
+.venv/bin/playwright install chromium
+export TOR_FINDER_CREDENTIALS_FORM=insecure
+```
+
+Without Playwright the service logs `hybrid mode is not available (playwright is not
+installed)` and offers public mode only.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -262,7 +277,7 @@ Setting it up:
 
 1. Build the image with Chromium: `docker compose build --build-arg WITH_BROWSER=1`
    (or set `build.args.WITH_BROWSER: "1"` in `compose.yaml`). Without it the service
-   starts normally and logs `hybrid mode is not available`.
+   starts normally and logs `hybrid mode is not available (playwright is not installed)`.
 2. On the Profiles page press "Set login" for the profile and enter the ID number and the
    password (see [Credentials](#credentials); the form is offered only over HTTPS behind
    a trusted proxy, unless you chose otherwise). The profile name is only a display label.
@@ -382,8 +397,7 @@ The smoke test can be run locally against any image:
 `providers/` data source, `notifiers/` Telegram (also `getMe`/`getUpdates` for linking) and
 email, `core/` models, database (with the startup migration), scheduler and decision logic,
 the Telegram linker (`core/telegram_link.py`), credentials files (`core/credentials.py`), `web/` FastAPI and server-rendered templates (no
-frontend build step, no CDN), `locales/` translations. The design spec is in
-`docs/superpowers/specs/`.
+frontend build step, no CDN), `locales/` translations.
 
 ## Design notes
 
