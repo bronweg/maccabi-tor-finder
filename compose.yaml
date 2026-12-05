@@ -1,3 +1,4 @@
+---
 services:
   tor-finder:
     build:
@@ -7,7 +8,7 @@ services:
     image: tor-finder:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"   # The UI has NO login of its own: publish it only to your authenticating reverse proxy (TOR_FINDER_AUTH=forward), never to the internet.
+      - "8080:8080" # The UI has NO login of its own: publish it only to your authenticating reverse proxy (TOR_FINDER_AUTH=forward), never to the internet.
     environment:
       TOR_FINDER_DB: /data/tor_finder.db
       # Member logins entered in the web form are written here (a named volume, read-write).
