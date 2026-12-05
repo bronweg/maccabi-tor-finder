@@ -24,12 +24,8 @@ NEW_CHANNEL = {"kind": "email", "target": "x@y.test", "language": "en"}
 ANY = (200, 200, 200, 200)
 REDIRECT = (303, 303, 303, 303)
 HIDDEN_FROM_VIEWERS = (404, 404, 303, 303)  # the owner and administrators may; others see nothing
-FORM_HIDDEN = (
-    400,
-    400,
-    303,
-    303,
-)  # a form post that names a profile: same error as if it were absent
+# a form post that names a profile: same error as if it were absent
+FORM_HIDDEN = (400, 400, 303, 303)
 
 # (method, route path) -> (request path, form data, expected statuses)
 DECISIONS = {

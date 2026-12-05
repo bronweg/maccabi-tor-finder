@@ -13,7 +13,10 @@ at the first failure; run all of them and report each.
 
 If `.venv` is missing, create it first:
 `python3.12 -m venv .venv && .venv/bin/pip install -c constraints.txt -e '.[dev]'`.
-Do not install Playwright for these checks; CI runs the tests without it.
+Do not install Playwright for these checks; CI runs the tests without it. `./run-local.sh` sets
+up only when `.venv` is missing, so it will not add Playwright to this venv; before a local
+member-portal run, add it with
+`.venv/bin/pip install -c constraints.txt -e '.[dev,tools]' && .venv/bin/playwright install chromium`.
 
 Run the image smoke test only when the change touches `Dockerfile`, `compose.yaml`,
 `.dockerignore`, `constraints.txt`, `pyproject.toml` dependencies, `.github/scripts/` or
