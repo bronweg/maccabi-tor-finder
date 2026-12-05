@@ -21,6 +21,9 @@ Paths under `core/`, `providers/`, `web/`, `locales/` and `main.py` are relative
 - CI checks (run all three before calling work done):
   `.venv/bin/ruff check src tests tools`, `.venv/bin/ruff format --check src tests tools`,
   `.venv/bin/pytest -q`.
+- Git hooks: `pre-commit install` once; `pre-commit run --all-files` runs every hook. When
+  bumping `ruff` in `constraints.txt`, set the `ruff-pre-commit` `rev` to the same version.
+  gitleaks false positives go into `.gitleaks.toml` or get an inline `# gitleaks:allow`.
 - Single test: `.venv/bin/pytest tests/core/test_core_engine.py::test_name -q`.
 - Image smoke test (what CI runs after the tests):
   `docker build --build-arg WITH_BROWSER=1 -t tor-finder:local . && .github/scripts/smoke-test.sh tor-finder:local`

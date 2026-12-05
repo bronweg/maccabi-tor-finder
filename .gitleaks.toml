@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+# The captured public doctor-directory responses identify entries by ItemKey and
+# ItemKeyIndex. They are directory identifiers, not credentials.
+[[allowlists]]
+description = "Directory item keys in captured serguide fixtures"
+condition = "AND"
+paths = ['''^tests/fixtures/serguide_[a-z_]+\.json$''']
+regexTarget = "match"
+regexes = ['''ItemKey(Index)?":"''']

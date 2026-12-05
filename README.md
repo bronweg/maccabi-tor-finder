@@ -210,6 +210,13 @@ administrator) with `TOR_FINDER_AUTH` unset.
 Tests, linter and formatter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests tools`,
 `.venv/bin/ruff format src tests tools` (CI runs `ruff format --check`).
 
+Git hooks: install [pre-commit](https://pre-commit.com) and run `pre-commit install` once.
+The hooks (`.pre-commit-config.yaml`) run ruff check and format, yamlfmt, yamllint, shellcheck,
+gitleaks and the standard file checks on every commit; `pre-commit run --all-files` runs them on
+the whole tree, except gitleaks, which only scans staged changes (use `gitleaks dir .` for the
+tree or `gitleaks git` for the history). CI runs the same hooks.
+Keep the ruff hook's `rev` at the `ruff` version pinned in `constraints.txt`.
+
 Existing local database files are upgraded at startup: `core/db.py` adds the columns
 that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`; existing
 watches get an empty doctor list, that is, all doctors) and

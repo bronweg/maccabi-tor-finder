@@ -9,6 +9,7 @@ at the first failure; run all of them and report each.
 1. `.venv/bin/ruff check src tests tools`
 2. `.venv/bin/ruff format --check src tests tools`
 3. `.venv/bin/pytest -q`
+4. `pre-commit run --all-files` (skip if `pre-commit` is not installed, and say so)
 
 If `.venv` is missing, create it first:
 `python3.12 -m venv .venv && .venv/bin/pip install -c constraints.txt -e '.[dev]'`.
