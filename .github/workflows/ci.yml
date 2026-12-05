@@ -36,6 +36,9 @@ jobs:
       - name: Lint
         run: ruff check src tests tools
 
+      - name: Format
+        run: ruff format --check src tests tools
+
       - name: Test
         run: pytest -q
 

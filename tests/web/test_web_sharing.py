@@ -76,10 +76,10 @@ def test_the_share_block_lists_users_candidates_and_free_text(world, tmp_path):
     assert 'action="/profiles/1/shares/delete"' in block
     assert 'list="share-users-1"' in block and 'name="username"' in block
     # suggestions: only people the viewer already shares with (never strangers such as bob)
-    assert option_values(block[block.index("<datalist"):]) == []
+    assert option_values(block[block.index("<datalist") :]) == []
     other = section(env.client.get("/profiles").text, 2)
     assert shows(other, "share.none")
-    assert option_values(other[other.index("<datalist"):]) == ["vera"]
+    assert option_values(other[other.index("<datalist") :]) == ["vera"]
     assert "bob" not in env.client.get("/profiles").text.replace("Bobby", "")
 
 
@@ -87,7 +87,7 @@ def test_administrators_are_suggested_every_known_user(world, tmp_path):
     env = open_as(tmp_path, world, "admin")
     page = env.client.get("/profiles?show=all").text
     block = section(page, 4)
-    assert option_values(block[block.index("<datalist"):]) == ["alice", "bob", "vera"]
+    assert option_values(block[block.index("<datalist") :]) == ["alice", "bob", "vera"]
 
 
 def test_adding_and_removing_a_share(world, tmp_path):
@@ -109,7 +109,9 @@ def test_adding_and_removing_a_share(world, tmp_path):
     r = env.client.post("/profiles/2/shares/delete", data={"username": "NEWBIE@example.test"})
     assert r.headers["location"] == "/profiles?notice=share_removed&profile=2"
     assert env.service.list_shares(2) == []
-    assert env.client.post("/profiles/2/shares/delete", data={"username": "nobody"}).status_code == 404
+    assert (
+        env.client.post("/profiles/2/shares/delete", data={"username": "nobody"}).status_code == 404
+    )
 
 
 def test_a_share_takes_effect_and_ends_immediately(world, tmp_path):
@@ -184,11 +186,13 @@ def test_the_filter_offers_mine_all_and_each_visible_profile(world, tmp_path, la
     env = open_as(tmp_path, world, "owner")
     env.client.cookies.set("lang", lang)
     for path in ("/", "/watches", "/findings"):
-        nav = re.search(r'<nav class="filters profile-filter".*?</nav>', env.client.get(path).text, re.DOTALL)
+        nav = re.search(
+            r'<nav class="filters profile-filter".*?</nav>', env.client.get(path).text, re.DOTALL
+        )
         assert nav, path
         nav = nav.group(0)
         assert shows(nav, "filter.mine", lang) and shows(nav, "filter.all", lang)
-        assert "<bdi dir=\"auto\">Alicia</bdi>" in nav and "<bdi dir=\"auto\">Kidos</bdi>" in nav
+        assert '<bdi dir="auto">Alicia</bdi>' in nav and '<bdi dir="auto">Kidos</bdi>' in nav
         assert "Bobby" not in nav and "Orphan" not in nav
         assert "show=mine" in nav and "show=all" in nav and "show=2" in nav
 
@@ -199,7 +203,9 @@ def test_the_choice_is_remembered_in_a_lax_cookie_holding_nothing_personal(world
     cookie = r.headers["set-cookie"]
     assert cookie.startswith("pf=2;") and "SameSite=lax" in cookie and "HttpOnly" in cookie
     assert "alice" not in cookie
-    page = env.client.get("/findings?state=all").text  # no parameter: the cookie decides, on any page
+    page = env.client.get(
+        "/findings?state=all"
+    ).text  # no parameter: the cookie decides, on any page
     assert "Dr Two" in page and "Dr One" not in page
     assert "set-cookie" not in env.client.get("/").headers  # only an explicit choice sets it
     env.client.get("/?show=all")
@@ -301,7 +307,12 @@ def test_the_viewer_sees_no_profile_entry_and_no_filter_on_the_profiles_page(wor
 
 def test_the_profile_filter_on_the_profiles_page(world, tmp_path):
     env = open_as(tmp_path, world, "admin")
-    assert profile_ids(env.client.get("/profiles").text) == [1, 2, 3, 4]  # an administrator owns none
+    assert profile_ids(env.client.get("/profiles").text) == [
+        1,
+        2,
+        3,
+        4,
+    ]  # an administrator owns none
     env.client.post("/profiles", data={"name": "Rooty"})  # now root owns a profile
     page = env.client.get("/profiles").text
     assert profile_ids(page) == [5]  # the default is "mine"
@@ -350,7 +361,10 @@ def test_the_telegram_status_endpoint_is_scoped_and_leaks_nothing(world, tmp_pat
         hidden = env.client.get("/profiles/1/telegram/status")
         missing = env.client.get("/profiles/999/telegram/status")
         assert hidden.status_code == missing.status_code == 404
-        assert "pending" not in hidden.text and "application/json" not in hidden.headers["content-type"]
+        assert (
+            "pending" not in hidden.text
+            and "application/json" not in hidden.headers["content-type"]
+        )
     sub = tmp_path / "owner"
     sub.mkdir()
     owner = open_as(sub, world, "owner")

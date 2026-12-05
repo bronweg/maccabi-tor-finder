@@ -26,7 +26,9 @@ ROOT = Principal("root", is_admin=True, groups=("admins",))
 
 def make():
     env = Env()
-    svc = Service(env.sf, env.engine, {"public": env.provider}, clock=env.clock, secrets_dir=env.secrets_dir)
+    svc = Service(
+        env.sf, env.engine, {"public": env.provider}, clock=env.clock, secrets_dir=env.secrets_dir
+    )
     return env, svc
 
 
@@ -180,7 +182,9 @@ def test_share_suggestions_reveal_only_relations_the_viewer_already_has():
     assert Access(svc, ALICE).share_candidates(2) == ["vera"]
     assert Access(svc, BOB).share_candidates(3) == []  # zed is shared already
     mine = svc.create_profile("V", owner="vera")
-    assert Access(svc, VERA).share_candidates(mine.id) == ["alice"]  # alice shares profile 1 with her
+    assert Access(svc, VERA).share_candidates(mine.id) == [
+        "alice"
+    ]  # alice shares profile 1 with her
     for who, pid in ((VERA, 1), (BOB, 1)):  # not manageable: not even suggestions
         with pytest.raises(NotFoundError):
             Access(svc, who).share_candidates(pid)
@@ -205,7 +209,7 @@ def test_findings_and_counts_follow_the_profile_filter():
                     city="c",
                     address="a",
                     visit_type="clinic",
-                    slot=env.clock() ,
+                    slot=env.clock(),
                     found_at=env.clock(),
                 )
             )

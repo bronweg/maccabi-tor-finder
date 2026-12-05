@@ -42,7 +42,13 @@ def test_profile_and_destination_crud():
     svc.update_profile(p.id, "Dina")
     assert svc.list_profiles()[0].name == "Dina"
     c = svc.create_channel(p.id, "telegram", " 123 ")
-    assert (c.profile_id, c.kind, c.target, c.enabled, c.language) == (p.id, "telegram", "123", True, "en")
+    assert (c.profile_id, c.kind, c.target, c.enabled, c.language) == (
+        p.id,
+        "telegram",
+        "123",
+        True,
+        "en",
+    )
     assert svc.set_channel_enabled(c.id, False).enabled is False
     assert svc.get_channel(c.id).enabled is False and svc.list_channels(p.id)[0].id == c.id
     svc.delete_channel(c.id)
@@ -325,7 +331,9 @@ def test_secret_name_requires_an_existing_regular_file_and_never_reads_it(tmp_pa
     unreadable.write_text("x")
     unreadable.chmod(0o000)  # existence is enough: the file is never opened
     try:
-        assert svc.create_profile("Dana", credentials_secret="locked").credentials_secret == "locked"
+        assert (
+            svc.create_profile("Dana", credentials_secret="locked").credentials_secret == "locked"
+        )
     finally:
         unreadable.chmod(0o600)
 

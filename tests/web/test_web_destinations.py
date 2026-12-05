@@ -68,13 +68,17 @@ def test_the_language_of_the_link_is_the_confirmation_language(env):
     env.service.create_profile("Dana")
     env.client.cookies.set("lang", "ru")
     code, _ = start(env)
-    env.telegram.updates = [{"update_id": 1, "message": {"text": f"/start {code}", "chat": {"id": 5}}}]
+    env.telegram.updates = [
+        {"update_id": 1, "message": {"text": f"/start {code}", "chat": {"id": 5}}}
+    ]
     import asyncio
 
     asyncio.run(env.linker.poll_once())
     from tor_finder.i18n import translate
 
-    assert env.telegram.sent[0][1].subject == translate("notify", "ru", "tg_linked_subject", profile="Dana")
+    assert env.telegram.sent[0][1].subject == translate(
+        "notify", "ru", "tg_linked_subject", profile="Dana"
+    )
     assert env.service.list_channels(1)[0].language == "ru"
 
 
@@ -127,12 +131,19 @@ def test_dashboard_and_watch_form_count_enabled_destinations_and_warn_about_none
     bare = env.service.create_profile("Bare")
     env.client.post(
         "/watches",
-        data={"profile_id": str(bare.id), "specialty_code": "S1", "city": "1", "interval_minutes": "10"},
+        data={
+            "profile_id": str(bare.id),
+            "specialty_code": "S1",
+            "city": "1",
+            "interval_minutes": "10",
+        },
     )
     page = env.client.get("/").text
     assert shows(page, "dash.dest_none") and shows(page, "dash.dest_count", count=2)
     form = env.client.get("/watches/new").text
-    hint = re.search(rf'<p class="small dest-hint bad" data-profile="{bare.id}"[^>]*>(.*?)</p>', form)
+    hint = re.search(
+        rf'<p class="small dest-hint bad" data-profile="{bare.id}"[^>]*>(.*?)</p>', form
+    )
     assert hint and tr("form.dest_none") in hint.group(1).replace("&#39;", "'")
     assert "channel_id" not in form and 'name="channel' not in form  # no per-watch selection
 
@@ -141,7 +152,8 @@ def test_dashboard_and_watch_form_count_enabled_destinations_and_warn_about_none
 def test_warning_texts_in_every_language(env, lang):
     env.service.create_profile("Bare")
     env.client.post(
-        "/watches", data={"profile_id": "1", "specialty_code": "S1", "city": "1", "interval_minutes": "10"}
+        "/watches",
+        data={"profile_id": "1", "specialty_code": "S1", "city": "1", "interval_minutes": "10"},
     )
     env.client.cookies.set("lang", lang)
     assert shows(env.client.get("/").text, "dash.dest_none", lang)
@@ -166,7 +178,18 @@ def test_a_profile_deleted_through_the_web_takes_its_destinations_along(env):
 def test_no_unused_or_missing_destination_keys():
     for lang in LANGS:
         keys = catalogue(lang)
-        for gone in ("nav.channels", "page.channels", "channels.heading", "form.channels_legend", "error.channel_invalid"):
+        for gone in (
+            "nav.channels",
+            "page.channels",
+            "channels.heading",
+            "form.channels_legend",
+            "error.channel_invalid",
+        ):
             assert gone not in keys
-        for kept in ("channel.unconfigured", "channels.last_error", "channels.language_label", "btn.test_message"):
+        for kept in (
+            "channel.unconfigured",
+            "channels.last_error",
+            "channels.language_label",
+            "btn.test_message",
+        ):
             assert kept in keys

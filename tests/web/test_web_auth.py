@@ -162,7 +162,9 @@ def test_main_exits_with_a_clear_message(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("TOR_FINDER_TRUSTED_PROXIES", raising=False)
     with pytest.raises(SystemExit) as stop:
         main.main()
-    assert "TOR_FINDER_TRUSTED_PROXIES" in str(stop.value) and "configuration error" in str(stop.value)
+    assert "TOR_FINDER_TRUSTED_PROXIES" in str(stop.value) and "configuration error" in str(
+        stop.value
+    )
 
 
 def test_bad_settings_are_configuration_errors(tmp_path):
@@ -194,7 +196,11 @@ def test_admin_groups_default_and_override():
 def test_dev_identity_logs_one_warning_without_the_name(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="tor_finder")
     main.build_app(app_env(tmp_path, TOR_FINDER_DEV_IDENTITY="dana:team"))
-    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "DEV_IDENTITY" in r.getMessage()]
+    warnings = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "DEV_IDENTITY" in r.getMessage()
+    ]
     assert len(warnings) == 1
     assert "dana" not in caplog.text and "team" not in caplog.text
 

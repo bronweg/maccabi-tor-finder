@@ -207,7 +207,8 @@ with the Traefik `forwardAuth` middleware passing `Remote-User` and `Remote-Grou
 logged-in user: `TOR_FINDER_DEV_IDENTITY="dana:family"` (or `"root:admins"` for an
 administrator) with `TOR_FINDER_AUTH` unset.
 
-Tests and linter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests tools`.
+Tests, linter and formatter: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests tools`,
+`.venv/bin/ruff format src tests tools` (CI runs `ruff format --check`).
 
 Existing local database files are upgraded at startup: `core/db.py` adds the columns
 that were introduced later (`ALTER TABLE ... ADD COLUMN`, listed in `ADDED_COLUMNS`; existing

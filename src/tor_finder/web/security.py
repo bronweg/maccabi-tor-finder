@@ -136,7 +136,9 @@ def parse_admin_groups(value: str | None) -> tuple[str, ...]:
     return DEFAULT_ADMIN_GROUPS if value is None else parse_groups(value)
 
 
-def make_principal(username: str, groups: tuple[str, ...], admin_groups: tuple[str, ...]) -> Principal:
+def make_principal(
+    username: str, groups: tuple[str, ...], admin_groups: tuple[str, ...]
+) -> Principal:
     return Principal(
         username=username,
         is_admin=any(g in admin_groups for g in groups),

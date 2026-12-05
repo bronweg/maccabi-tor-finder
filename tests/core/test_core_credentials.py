@@ -143,7 +143,8 @@ async def test_set_writes_the_derived_file_and_points_the_profile_at_it(caplog):
 
 
 @pytest.mark.parametrize(
-    ("id_number", "password"), [("12", PASSWORD), (ID, ""), (ID, "a\nb"), ("abcdef", "x"), (ID, "p" * 129)]
+    ("id_number", "password"),
+    [("12", PASSWORD), (ID, ""), (ID, "a\nb"), ("abcdef", "x"), (ID, "p" * 129)],
 )
 async def test_invalid_input_is_refused_without_a_trace(id_number, password, caplog):
     caplog.set_level("DEBUG")
@@ -153,7 +154,10 @@ async def test_invalid_input_is_refused_without_a_trace(id_number, password, cap
         await svc.set_member_credentials(profile.id, id_number, password)
     assert (id_number or "<empty>") not in str(info.value) or id_number == ""
     assert password.strip() == "" or password not in str(info.value)
-    assert list(env.secrets_dir.iterdir()) == [] and svc.get_profile(profile.id).credentials_secret is None
+    assert (
+        list(env.secrets_dir.iterdir()) == []
+        and svc.get_profile(profile.id).credentials_secret is None
+    )
     assert id_number not in caplog.text or id_number == ""
 
 

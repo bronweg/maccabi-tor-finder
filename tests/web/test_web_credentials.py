@@ -89,7 +89,9 @@ def test_validation_errors_echo_nothing(tmp_path, caplog, lang, id_number, passw
 def test_form_markup_hygiene(tmp_path):
     env = make(tmp_path)
     page = env.client.get("/profiles")
-    form = re.search(r'<form[^>]*class="stack cred-form"[^>]*>.*?</form>', page.text, re.DOTALL).group(0)
+    form = re.search(
+        r'<form[^>]*class="stack cred-form"[^>]*>.*?</form>', page.text, re.DOTALL
+    ).group(0)
     assert 'autocomplete="off"' in form.split(">")[0]
     password = re.search(r'<input name="password"[^>]*>', form).group(0)
     assert 'type="password"' in password and 'autocomplete="new-password"' in password
@@ -98,7 +100,9 @@ def test_form_markup_hygiene(tmp_path):
     assert " value=" not in password and " value=" not in ident
     assert page.headers["cache-control"] == "no-store"
     # the phone layout: the form lives inside the labelled "member login" section
-    assert re.search(r'<section class="p-sec p-member">.*<details class="cred"', page.text, re.DOTALL)
+    assert re.search(
+        r'<section class="p-sec p-member">.*<details class="cred"', page.text, re.DOTALL
+    )
 
 
 def test_security_headers_everywhere_and_no_store_on_profile_pages(tmp_path):
@@ -117,21 +121,29 @@ def test_insecure_mode_warns_on_plain_http_and_logs_once_at_startup(tmp_path, ca
     page = env.client.get("/profiles").text
     assert shows(page, "profiles.insecure_warning") and 'role="alert"' in page
     https_page = make(tmp_path / "b", trusted_proxies=PROXIES, client=("10.1.1.1", 1))
-    assert not shows(https_page.client.get("/profiles", headers=HTTPS).text, "profiles.insecure_warning")
+    assert not shows(
+        https_page.client.get("/profiles", headers=HTTPS).text, "profiles.insecure_warning"
+    )
 
     from tor_finder import main
 
     caplog.set_level("WARNING", logger="tor_finder")
-    main.build_app({"TOR_FINDER_DB": str(tmp_path / "m.db"), "TOR_FINDER_CREDENTIALS_FORM": "insecure"})
+    main.build_app(
+        {"TOR_FINDER_DB": str(tmp_path / "m.db"), "TOR_FINDER_CREDENTIALS_FORM": "insecure"}
+    )
     assert [r.getMessage() for r in caplog.records if "plain HTTP" in r.getMessage()]
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
     caplog.clear()
     main.build_app({"TOR_FINDER_DB": str(tmp_path / "m2.db")})
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
     with pytest.raises(ValueError):
-        main.build_app({"TOR_FINDER_DB": str(tmp_path / "m3.db"), "TOR_FINDER_CREDENTIALS_FORM": "x"})
+        main.build_app(
+            {"TOR_FINDER_DB": str(tmp_path / "m3.db"), "TOR_FINDER_CREDENTIALS_FORM": "x"}
+        )
     with pytest.raises(ValueError):
-        main.build_app({"TOR_FINDER_DB": str(tmp_path / "m4.db"), "TOR_FINDER_TRUSTED_PROXIES": "nope"})
+        main.build_app(
+            {"TOR_FINDER_DB": str(tmp_path / "m4.db"), "TOR_FINDER_TRUSTED_PROXIES": "nope"}
+        )
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -139,7 +151,7 @@ def test_off_mode_never_offers_or_accepts_the_form(tmp_path, caplog, lang):
     env = make(tmp_path, credentials_form="off")
     env.client.cookies.set("lang", lang)
     page = env.client.get("/profiles").text
-    assert "/credentials\"" not in page and shows(page, "error.cred_off", lang)
+    assert '/credentials"' not in page and shows(page, "error.cred_off", lang)
     r = post_creds(env)
     assert r.status_code == 403 and shows(r.text, "error.cred_off", lang)
     assert not (env.secrets_dir / "profile-1").exists()
@@ -185,7 +197,7 @@ def test_unwritable_directory_hides_the_form_and_refuses_the_post(tmp_path, capl
     env.secrets_dir.chmod(0o500)
     try:
         page = env.client.get("/profiles").text
-        assert shows(page, "error.cred_unwritable", lang) and "/credentials\"" not in page
+        assert shows(page, "error.cred_unwritable", lang) and '/credentials"' not in page
         r = post_creds(env)
         assert r.status_code == 403 and shows(r.text, "error.cred_unwritable", lang)
         assert ID not in everything(r, caplog)
@@ -198,10 +210,15 @@ def test_same_origin_check_trusts_x_forwarded_host_only_from_a_trusted_peer(tmp_
     origin = {"Origin": "https://tor.example.org", "Host": "app:8080"}
     forwarded = {**origin, "X-Forwarded-Host": "tor.example.org"}
     trusted = make(tmp_path / "a", trusted_proxies=PROXIES, client=("10.0.0.5", 1))
-    assert trusted.client.post("/profiles", data={"name": "Eli"}, headers=forwarded).status_code == 303
+    assert (
+        trusted.client.post("/profiles", data={"name": "Eli"}, headers=forwarded).status_code == 303
+    )
     assert trusted.client.post("/profiles", data={"name": "Eli"}, headers=origin).status_code == 403
     untrusted = make(tmp_path / "b", trusted_proxies=PROXIES, client=("192.0.2.7", 1))
-    assert untrusted.client.post("/profiles", data={"name": "Eli"}, headers=forwarded).status_code == 403
+    assert (
+        untrusted.client.post("/profiles", data={"name": "Eli"}, headers=forwarded).status_code
+        == 403
+    )
     plain = make(tmp_path / "c")
     same = {"Origin": "http://testserver", "Host": "testserver"}
     assert plain.client.post("/profiles", data={"name": "Eli"}, headers=same).status_code == 303
@@ -225,7 +242,9 @@ def test_login_test_button_with_a_provider_that_can_verify(tmp_path, lang):
     assert 'action="/profiles/1/member/test"' in env.client.get("/profiles").text
 
     r = env.client.post("/profiles/1/member/test")
-    assert r.headers["location"] == "/profiles?notice=login_ok&profile=1" and env.detail.verified == ["profile-1"]
+    assert r.headers[
+        "location"
+    ] == "/profiles?notice=login_ok&profile=1" and env.detail.verified == ["profile-1"]
     assert shows(env.client.get(r.headers["location"]).text, "notice.login_ok", lang)
 
     env.detail.outcome = ProviderError("login for 'profile-1' rate-limited; retry in 30s")
@@ -235,7 +254,12 @@ def test_login_test_button_with_a_provider_that_can_verify(tmp_path, lang):
     assert env.service.get_profile(1).member_login_blocked is False
 
     env.detail.outcome = ProviderError("portal down")
-    assert env.client.post("/profiles/1/member/test").headers["location"].split("&")[0].endswith("login_error")
+    assert (
+        env.client.post("/profiles/1/member/test")
+        .headers["location"]
+        .split("&")[0]
+        .endswith("login_error")
+    )
 
     env.detail.outcome = ProviderAuthError("rejected")
     r = env.client.post("/profiles/1/member/test")
@@ -268,7 +292,12 @@ def test_profiles_page_states_in_every_language_without_raw_keys(tmp_path, lang)
     assert "gone-file" not in page and "maccabi-owner" not in page  # no file names anywhere
     for key in catalogue("en"):
         assert key not in page, key
-    for key in ("profiles.id_label", "profiles.password_label", "btn.cred_save", "profiles.cred_note"):
+    for key in (
+        "profiles.id_label",
+        "profiles.password_label",
+        "btn.cred_save",
+        "profiles.cred_note",
+    ):
         assert shows(page, key, lang), key
 
 
@@ -276,7 +305,10 @@ def test_removed_secret_name_field_and_keys_are_gone(tmp_path):
     env = make(tmp_path)
     page = env.client.get("/profiles").text
     assert 'name="credentials_secret"' not in page and "maccabi-owner" not in page
-    assert env.client.post("/profiles/1/member", data={"credentials_secret": "x"}).status_code in (404, 405)
+    assert env.client.post("/profiles/1/member", data={"credentials_secret": "x"}).status_code in (
+        404,
+        405,
+    )
     for lang in LANGS:
         keys = catalogue(lang)
         for gone in ("profiles.secret_label", "profiles.secret_help", "error.secret_name",

@@ -103,7 +103,9 @@ GET_UPDATES = f"https://api.telegram.org/bot{TOKEN}/getUpdates"
 
 @respx.mock
 async def test_get_me_returns_the_bot_record():
-    route = respx.post(GET_ME).respond(200, json={"ok": True, "result": {"id": 7, "username": "torbot"}})
+    route = respx.post(GET_ME).respond(
+        200, json={"ok": True, "result": {"id": 7, "username": "torbot"}}
+    )
     assert (await TelegramNotifier(TOKEN).get_me())["username"] == "torbot"
     assert route.call_count == 1
 
@@ -127,7 +129,8 @@ async def test_get_updates_conflict_is_its_own_error():
     from tor_finder.notifiers.telegram import TelegramConflictError
 
     respx.post(GET_UPDATES).respond(
-        409, json={"ok": False, "description": "Conflict: can't use getUpdates while webhook is active"}
+        409,
+        json={"ok": False, "description": "Conflict: can't use getUpdates while webhook is active"},
     )
     with pytest.raises(TelegramConflictError) as info:
         await TelegramNotifier(TOKEN).get_updates(None, 25)

@@ -70,4 +70,6 @@ def test_app_starts_and_stops_with_and_without_a_telegram_token(tmp_path):
             page = client.get("/profiles")
             assert page.status_code == 200
             assert ("/telegram/connect" in client.get("/profiles").text) is False  # no profile yet
-            assert client.get("/healthz").json()["notifiers"] == (["telegram"] if "TELEGRAM_BOT_TOKEN" in env else [])
+            assert client.get("/healthz").json()["notifiers"] == (
+                ["telegram"] if "TELEGRAM_BOT_TOKEN" in env else []
+            )

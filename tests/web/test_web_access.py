@@ -24,7 +24,12 @@ NEW_CHANNEL = {"kind": "email", "target": "x@y.test", "language": "en"}
 ANY = (200, 200, 200, 200)
 REDIRECT = (303, 303, 303, 303)
 HIDDEN_FROM_VIEWERS = (404, 404, 303, 303)  # the owner and administrators may; others see nothing
-FORM_HIDDEN = (400, 400, 303, 303)  # a form post that names a profile: same error as if it were absent
+FORM_HIDDEN = (
+    400,
+    400,
+    303,
+    303,
+)  # a form post that names a profile: same error as if it were absent
 
 # (method, route path) -> (request path, form data, expected statuses)
 DECISIONS = {
@@ -39,26 +44,82 @@ DECISIONS = {
     ("POST", "/watches"): ("/watches", WATCH_FORM, FORM_HIDDEN),
     ("POST", "/watches/{watch_id}"): ("/watches/1", WATCH_FORM, HIDDEN_FROM_VIEWERS),
     ("POST", "/watches/{watch_id}/delete"): ("/watches/1/delete", {}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/watches/{watch_id}/toggle"): ("/watches/1/toggle", {"enabled": "0"}, HIDDEN_FROM_VIEWERS),
+    ("POST", "/watches/{watch_id}/toggle"): (
+        "/watches/1/toggle",
+        {"enabled": "0"},
+        HIDDEN_FROM_VIEWERS,
+    ),
     ("POST", "/watches/{watch_id}/run"): ("/watches/1/run", {}, HIDDEN_FROM_VIEWERS),
     ("POST", "/watches/{watch_id}/reset"): ("/watches/1/reset", {}, HIDDEN_FROM_VIEWERS),
     ("GET", "/profiles"): ("/profiles", None, ANY),
     ("POST", "/profiles"): ("/profiles", {"name": "New one"}, REDIRECT),
     ("POST", "/profiles/{profile_id}"): ("/profiles/1", {"name": "Renamed"}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/owner"): ("/profiles/1/owner", {"owner": "carol"}, (404, 404, 403, 303)),
-    ("POST", "/profiles/{profile_id}/shares"): ("/profiles/1/shares", {"username": "zed"}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/shares/delete"): ("/profiles/1/shares/delete", {"username": "vera"}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/credentials"): ("/profiles/1/credentials", {"id_number": "123456789", "password": "x"}, (404, 404, 403, 403)),
-    ("POST", "/profiles/{profile_id}/credentials/remove"): ("/profiles/1/credentials/remove", {}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/member/test"): ("/profiles/1/member/test", {}, (404, 404, 400, 400)),
-    ("POST", "/profiles/{profile_id}/member/reset"): ("/profiles/1/member/reset", {}, HIDDEN_FROM_VIEWERS),
+    ("POST", "/profiles/{profile_id}/owner"): (
+        "/profiles/1/owner",
+        {"owner": "carol"},
+        (404, 404, 403, 303),
+    ),
+    ("POST", "/profiles/{profile_id}/shares"): (
+        "/profiles/1/shares",
+        {"username": "zed"},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/shares/delete"): (
+        "/profiles/1/shares/delete",
+        {"username": "vera"},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/credentials"): (
+        "/profiles/1/credentials",
+        {"id_number": "123456789", "password": "x"},
+        (404, 404, 403, 403),
+    ),
+    ("POST", "/profiles/{profile_id}/credentials/remove"): (
+        "/profiles/1/credentials/remove",
+        {},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/member/test"): (
+        "/profiles/1/member/test",
+        {},
+        (404, 404, 400, 400),
+    ),
+    ("POST", "/profiles/{profile_id}/member/reset"): (
+        "/profiles/1/member/reset",
+        {},
+        HIDDEN_FROM_VIEWERS,
+    ),
     ("POST", "/profiles/{profile_id}/delete"): ("/profiles/1/delete", {}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/channels"): ("/profiles/1/channels", NEW_CHANNEL, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/channels/{channel_id}/delete"): ("/profiles/1/channels/1/delete", {}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/channels/{channel_id}/toggle"): ("/profiles/1/channels/1/toggle", {"enabled": "0"}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/channels/{channel_id}/test"): ("/profiles/1/channels/1/test", {}, HIDDEN_FROM_VIEWERS),
-    ("POST", "/profiles/{profile_id}/telegram/connect"): ("/profiles/1/telegram/connect", {}, HIDDEN_FROM_VIEWERS),
-    ("GET", "/profiles/{profile_id}/telegram/status"): ("/profiles/1/telegram/status", None, (404, 404, 200, 200)),
+    ("POST", "/profiles/{profile_id}/channels"): (
+        "/profiles/1/channels",
+        NEW_CHANNEL,
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/channels/{channel_id}/delete"): (
+        "/profiles/1/channels/1/delete",
+        {},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/channels/{channel_id}/toggle"): (
+        "/profiles/1/channels/1/toggle",
+        {"enabled": "0"},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/channels/{channel_id}/test"): (
+        "/profiles/1/channels/1/test",
+        {},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("POST", "/profiles/{profile_id}/telegram/connect"): (
+        "/profiles/1/telegram/connect",
+        {},
+        HIDDEN_FROM_VIEWERS,
+    ),
+    ("GET", "/profiles/{profile_id}/telegram/status"): (
+        "/profiles/1/telegram/status",
+        None,
+        (404, 404, 200, 200),
+    ),
     ("POST", "/language"): ("/language", {"lang": "en"}, REDIRECT),
     ("GET", "/channels"): ("/channels", None, REDIRECT),
     ("GET", "/channels/{rest:path}"): ("/channels/x", None, REDIRECT),
@@ -92,9 +153,7 @@ def test_route_as_each_role(world, tmp_path, route, role_index, role):
     path, data, expected = DECISIONS[route]
     env = open_as(tmp_path, world, role)
     method = route[0]
-    response = (
-        env.client.get(path) if method == "GET" else env.client.post(path, data=data)
-    )
+    response = env.client.get(path) if method == "GET" else env.client.post(path, data=data)
     assert response.status_code == expected[role_index], (route, role, response.text[:200])
 
 
@@ -106,7 +165,11 @@ def test_route_without_identity_is_refused(world, tmp_path, route):
     env = open_as(tmp_path, world, "owner")
     env.as_user(None)
     response = env.client.get(path) if route[0] == "GET" else env.client.post(path, data=data)
-    assert response.status_code == 403 and "Dr One" not in response.text and "Alicia" not in response.text
+    assert (
+        response.status_code == 403
+        and "Dr One" not in response.text
+        and "Alicia" not in response.text
+    )
 
 
 def test_a_hidden_object_looks_exactly_like_a_missing_one(world, tmp_path):
@@ -115,7 +178,9 @@ def test_a_hidden_object_looks_exactly_like_a_missing_one(world, tmp_path):
     missing = env.client.get("/watches/999/edit")
     assert hidden.status_code == missing.status_code == 404
     # identical apart from the path the language switcher echoes back
-    assert hidden.text.replace("/watches/1/edit", "-") == missing.text.replace("/watches/999/edit", "-")
+    assert hidden.text.replace("/watches/1/edit", "-") == missing.text.replace(
+        "/watches/999/edit", "-"
+    )
     hidden = env.client.get("/profiles/1/telegram/status")
     missing = env.client.get("/profiles/999/telegram/status")
     assert hidden.status_code == missing.status_code == 404
@@ -126,7 +191,9 @@ def test_ids_are_checked_against_the_viewer_on_every_request(world, tmp_path):
     env = open_as(tmp_path, world, "unrelated")  # bob owns profile 3 only
     # his own profile with somebody else's channel, and somebody else's watch moved to his profile
     assert env.client.post("/profiles/3/channels/1/delete").status_code == 404
-    assert env.client.post("/profiles/3/channels/1/toggle", data={"enabled": "0"}).status_code == 404
+    assert (
+        env.client.post("/profiles/3/channels/1/toggle", data={"enabled": "0"}).status_code == 404
+    )
     assert env.client.post("/profiles/3/channels/1/test").status_code == 404
     assert len(env.service.list_channels(1)) == 1
     assert env.client.post("/watches/1", data={**WATCH_FORM, "profile_id": "3"}).status_code == 404

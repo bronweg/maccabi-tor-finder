@@ -61,9 +61,7 @@ def test_destinations_are_managed_on_the_profile_page(env):
     base = f"/profiles/{profile.id}/channels"
     page = env.client.get("/profiles").text
     assert shows(page, "profiles.dest_none") and "/channels" in page  # the add form
-    r = env.client.post(
-        base, data={"kind": "email", "target": "a@b.test", "language": "he"}
-    )
+    r = env.client.post(base, data={"kind": "email", "target": "a@b.test", "language": "he"})
     assert r.status_code == 303 and "dest_added" in r.headers["location"]
     page = env.client.get("/profiles").text
     assert shows(page, "channel.unconfigured")  # email is not configured on the test server

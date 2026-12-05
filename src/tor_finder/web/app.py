@@ -83,12 +83,12 @@ NOTICE_KEYS = frozenset(
         "watch_enabled",
         "watch_disabled",
         "watch_reset",
-    "cred_saved",
-    "cred_removed",
-    "login_ok",
-    "login_failed",
-    "login_busy",
-    "login_error",
+        "cred_saved",
+        "cred_removed",
+        "login_ok",
+        "login_failed",
+        "login_busy",
+        "login_error",
         "run_ok",
         "run_failed",
         "profile_created",
@@ -364,7 +364,9 @@ def create_app(
                     request.headers, peer_of(request), trusted_proxies, admin_groups
                 )
                 if principal is None:
-                    logger.warning("refused a %s request without a trusted identity", request.method)
+                    logger.warning(
+                        "refused a %s request without a trusted identity", request.method
+                    )
                     return PlainTextResponse(
                         "403 Forbidden\n",
                         status_code=403,
@@ -459,9 +461,7 @@ def create_app(
         ``manage_only``: the Profiles page lists only the profiles the viewer controls.
         """
         visible = [
-            (p, role)
-            for p, role in access.visible_profiles()
-            if role == MANAGE or not manage_only
+            (p, role) for p, role in access.visible_profiles() if role == MANAGE or not manage_only
         ]
         visible_ids = {p.id for p, _ in visible}
         owned = sorted(p.id for p in access.owned_profiles())
@@ -500,7 +500,9 @@ def create_app(
             )
         return {
             "choice": choice,
-            "param": "" if choice == default else f"&{FILTER_PARAM}={choice}",  # carried by other links
+            "param": ""
+            if choice == default
+            else f"&{FILTER_PARAM}={choice}",  # carried by other links
             "ids": ids,
             "options": options,
             "show": len(visible) > 1,
@@ -552,16 +554,18 @@ def create_app(
             if shown is None or p.id in shown or p.id in (focus, open_form, open_dest)
         ]
         block = cred_block(request)
-        plain_http = security.request_scheme(
-            request.headers, peer_of(request), trusted_proxies
-        ) != "https"
+        plain_http = (
+            security.request_scheme(request.headers, peer_of(request), trusted_proxies) != "https"
+        )
         return {
             "profiles": profiles,
             "secret_ok": secret_status(profiles),
             "states": {p.id: service.credentials_state(p) for p in profiles},
             "cred_allowed": block is None,
             "cred_unavailable": request_t(request)(CRED_BLOCK_KEYS[block]) if block else None,
-            "cred_warning": block is None and credentials_form == security.FORM_INSECURE and plain_http,
+            "cred_warning": block is None
+            and credentials_form == security.FORM_INSECURE
+            and plain_http,
             "can_test": service.can_verify_login(),
             "open_form": open_form,
             "open_dest": open_dest,
@@ -572,14 +576,10 @@ def create_app(
             "shares": {p.id: access.shares(p.id) for p in profiles},
             "share_candidates": {p.id: access.share_candidates(p.id) for p in profiles},
             "tg_available": telegram_linker is not None,
-            "tg_offers": {
-                p.id: telegram_linker.offer_for(p.id) for p in profiles
-            }
+            "tg_offers": {p.id: telegram_linker.offer_for(p.id) for p in profiles}
             if telegram_linker is not None
             else {},
-            "tg_linked": {
-                p.id: telegram_linker.recently_linked(p.id) for p in profiles
-            }
+            "tg_linked": {p.id: telegram_linker.recently_linked(p.id) for p in profiles}
             if telegram_linker is not None
             else {},
             "tg_conflict": bool(telegram_linker and telegram_linker.conflict),
@@ -664,7 +664,9 @@ def create_app(
 
         doctor_ids = [str(v).strip() for v in raw.getlist("doctor_id")]
         doctor_names = [str(v).strip() for v in raw.getlist("doctor_name")]
-        form.doctors = [{"id": i, "name": n} for i, n in zip(doctor_ids, doctor_names, strict=False)]
+        form.doctors = [
+            {"id": i, "name": n} for i, n in zip(doctor_ids, doctor_names, strict=False)
+        ]
 
         if not form.profile_id.isdigit():
             return form, t("error.profile_required")
@@ -968,9 +970,7 @@ def create_app(
         t = request_t(request)
         reason = cred_block(request)
         if reason is not None:  # the server enforces the policy; hiding the form is not the control
-            return profiles_error(
-                request, t(CRED_BLOCK_KEYS[reason]), status=403, focus=profile_id
-            )
+            return profiles_error(request, t(CRED_BLOCK_KEYS[reason]), status=403, focus=profile_id)
         raw = await request.form()
         try:
             await access.set_member_credentials(

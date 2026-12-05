@@ -142,7 +142,9 @@ class TelegramLinker:
         """Codes that are still valid (unexpired and unused)."""
         cutoff = self._clock() - LINK_TTL
         with self._sf() as s:
-            return len(list(s.scalars(select(TelegramLink.id).where(TelegramLink.created_at > cutoff))))
+            return len(
+                list(s.scalars(select(TelegramLink.id).where(TelegramLink.created_at > cutoff)))
+            )
 
     def status(self, profile_id: int) -> dict[str, bool]:
         return {
@@ -231,7 +233,11 @@ class TelegramLinker:
                 return False
             target = str(chat_id)
             existing = next(
-                (c for c in profile.channels if c.kind == ChannelKind.TELEGRAM.value and c.target == target),
+                (
+                    c
+                    for c in profile.channels
+                    if c.kind == ChannelKind.TELEGRAM.value and c.target == target
+                ),
                 None,
             )
             if existing is not None:
