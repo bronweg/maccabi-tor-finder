@@ -5,11 +5,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `README.md` is the detailed reference (configuration, auth modes, member portal, deployment). Read
 the relevant section before changing behaviour in that area.
 
+Paths under `core/`, `providers/`, `web/`, `locales/` and `main.py` are relative to
+`src/tor_finder/`; all other paths are relative to the repo root.
+
 ## Commands
 
 - Setup and local run: `./run-local.sh` (creates `.venv` with python3.12, installs `.[dev,tools]`
   and Chromium, parses `.env` like compose). Override the interpreter with `PYTHON=python3.13`.
-- Always install with the pins: `.venv/bin/pip install -c constraints.txt -e '.[dev]'`.
+- Always install with the pins: `.venv/bin/pip install -c constraints.txt -e '.[dev]'`. A `.venv`
+  made this way has no Playwright, and `./run-local.sh` will not add it (it sets up only when
+  `.venv` is missing); for a member-portal run, also install `.[dev,tools]` and
+  `.venv/bin/playwright install chromium`.
 - After changing dependencies in `pyproject.toml`, regenerate the pins:
   `uv pip compile pyproject.toml --all-extras --universal --python-version 3.12 --no-header -o constraints.txt`
 - CI checks (run all three before calling work done):
