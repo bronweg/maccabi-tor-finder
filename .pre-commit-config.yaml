@@ -52,7 +52,7 @@ repos:
         files: ^(src|tests|tools)/
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: 745eface02aef23e168a8afb6b5737818efbea95 # v0.11.0.1
+    rev: a6564f5d57444e123433a5c9af733e3975c77229 # v0.11.0.1-1
     hooks:
       - id: shellcheck
 
