@@ -1,7 +1,6 @@
 ---
 name: release
-description: Cut a tor-finder release - bump the version in pyproject.toml through a PR, then tag vX.Y.Z on main so the release workflow publishes ghcr.io/<owner>/tor-finder:X.Y.Z.
-disable-model-invocation: true
+description: Cut a tor-finder release - bump the version in pyproject.toml through a PR, then tag vX.Y.Z on main so the release workflow publishes ghcr.io/<owner>/tor-finder:X.Y.Z. Use when asked to "release", "cut a release", "bump the version" or "publish a new image".
 ---
 
 Release version `$ARGUMENTS` (format `X.Y.Z`, no leading `v`). If it is missing, read the current
@@ -22,8 +21,10 @@ and tags to `origin` (`bronweg/maccabi-tor-finder`), not to a fork.
    tag. Stop and give the user the PR link. Do not merge it.
 3. **Tag.** Only after the user says the PR is merged: on the host run `git switch main &&
    git pull --ff-only`, confirm `pyproject.toml` on `main` says `X.Y.Z`, then confirm with the user
-   before pushing the tag, because the tag publishes an image. Create and push it on `main`:
-   `git tag -a vX.Y.Z -m "Release X.Y.Z" && git push origin vX.Y.Z`.
+   before pushing the tag, because the tag publishes an image. Create the tag `vX.Y.Z` on the
+   merge commit and push it with the user's git workflow (for example
+   `git tag -a vX.Y.Z -m "Release X.Y.Z" && git push origin vX.Y.Z`); an annotated or a
+   lightweight tag both trigger the release workflow.
 4. **Check.** Report the release workflow run for the tag
    (`gh run list -R bronweg/maccabi-tor-finder --workflow release.yml --limit 1`) and its
    result.
