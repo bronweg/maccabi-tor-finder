@@ -391,7 +391,10 @@ async def test_watch_without_doctor_filter_still_sees_everybody():
     env = Env()
     wid = env.add_watch()
     env.provider.results = {
-        "A": [offer("900-1", slot(5), employee_id="900"), offer("901-1", slot(6), employee_id="901")]
+        "A": [
+            offer("900-1", slot(5), employee_id="900"),
+            offer("901-1", slot(6), employee_id="901"),
+        ]
     }
     assert (await env.engine.run_watch(wid)).new_findings == 2
 

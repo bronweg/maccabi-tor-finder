@@ -130,7 +130,9 @@ class Access:
         self.profile(profile_id)
         self._service.delete_profile(profile_id)
 
-    async def set_member_credentials(self, profile_id: int, id_number: str, password: str) -> Profile:
+    async def set_member_credentials(
+        self, profile_id: int, id_number: str, password: str
+    ) -> Profile:
         self.profile(profile_id)
         return await self._service.set_member_credentials(profile_id, id_number, password)
 
@@ -186,7 +188,11 @@ class Access:
     def destination_counts(self) -> dict[int, int]:
         """Enabled destinations per profile, for the profiles the viewer manages only."""
         managed = {p.id for p in self.managed_profiles()}
-        return {pid: n for pid, n in self._service.enabled_destination_counts().items() if pid in managed}
+        return {
+            pid: n
+            for pid, n in self._service.enabled_destination_counts().items()
+            if pid in managed
+        }
 
     def channel(self, profile_id: int, channel_id: int) -> Channel:
         self.profile(profile_id)
@@ -227,7 +233,8 @@ class Access:
 
     def update_watch(self, watch_id: int, data: WatchData) -> Watch:
         self.watch(watch_id)
-        self.profile(data.profile_id)  # the target profile too: a watch cannot be moved to a foreign one
+        # the target profile too: a watch cannot be moved to a foreign one
+        self.profile(data.profile_id)
         return self._service.update_watch(watch_id, data)
 
     def set_watch_enabled(self, watch_id: int, enabled: bool) -> Watch:

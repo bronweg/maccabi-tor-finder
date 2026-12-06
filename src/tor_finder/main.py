@@ -74,7 +74,9 @@ def build_app(env: Mapping[str, str] | None = None) -> FastAPI:
     admin_groups = security.parse_admin_groups(env.get("TOR_FINDER_ADMIN_GROUPS"))
     dev_identity = security.parse_dev_identity(env.get("TOR_FINDER_DEV_IDENTITY"), admin_groups)
     if dev_identity is not None and auth_mode != security.AUTH_NONE:
-        logger.warning("TOR_FINDER_DEV_IDENTITY is ignored: it is only honoured with TOR_FINDER_AUTH=none")
+        logger.warning(
+            "TOR_FINDER_DEV_IDENTITY is ignored: it is only honoured with TOR_FINDER_AUTH=none"
+        )
         dev_identity = None
     if auth_mode == security.AUTH_FORWARD:
         logger.info("authentication: identity is taken from the trusted proxy (forward)")
@@ -104,9 +106,7 @@ def build_app(env: Mapping[str, str] | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = asyncio.Event()
         task = asyncio.create_task(engine.run_forever(stop), name="engine")
-        link_task = (
-            asyncio.create_task(linker.run(stop), name="telegram-link") if linker else None
-        )
+        link_task = asyncio.create_task(linker.run(stop), name="telegram-link") if linker else None
         logger.info("engine started")
         try:
             yield

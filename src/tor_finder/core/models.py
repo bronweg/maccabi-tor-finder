@@ -126,7 +126,9 @@ class TelegramLink(Base):
     __tablename__ = "telegram_links"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), index=True
+    )
     code_hash: Mapped[str] = mapped_column(String(64), index=True)  # sha256 hex
     created_at: Mapped[datetime] = mapped_column(DateTime)
     language: Mapped[str] = mapped_column(String(10), default="en")  # of the confirmation message

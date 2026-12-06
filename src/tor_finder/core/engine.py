@@ -304,9 +304,7 @@ class Engine:
             )
             if outcome.auth_failed:
                 profile.member_login_blocked = True
-                profile.member_last_error = _short_error(
-                    outcome.error, profile.credentials_secret
-                )
+                profile.member_last_error = _short_error(outcome.error, profile.credentials_secret)
                 logger.warning("profile %s: member login blocked", profile.id)
         return result, outcome
 
@@ -332,7 +330,10 @@ class Engine:
         for row in session.scalars(
             select(Finding).where(Finding.watch_id == watch.id, Finding.gone_at.is_(None))
         ):
-            if row.doctor_id is not None and current.get((row.doctor_id, row.visit_type)) == row.slot:
+            if (
+                row.doctor_id is not None
+                and current.get((row.doctor_id, row.visit_type)) == row.slot
+            ):
                 row.last_seen_at = now
             else:
                 row.gone_at = now

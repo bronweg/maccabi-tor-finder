@@ -90,7 +90,9 @@ def _migrate_channels_to_profiles(connection) -> bool:  # type: ignore[no-untype
     changed = False
     if not any(row[1] == "profile_id" for row in info):
         connection.execute(
-            text('ALTER TABLE "channels" ADD COLUMN "profile_id" INTEGER REFERENCES profiles(id) ON DELETE CASCADE')
+            text(
+                'ALTER TABLE "channels" ADD COLUMN "profile_id" INTEGER REFERENCES profiles(id) ON DELETE CASCADE'
+            )
         )
         changed = True
     has_link = bool(connection.execute(text('PRAGMA table_info("watch_channels")')).fetchall())
@@ -140,9 +142,7 @@ def _migrate_channels_to_profiles(connection) -> bool:  # type: ignore[no-untype
 
 # Indexes that a table created before the column existed does not have (``create_all`` does not
 # add indexes to existing tables).
-ADDED_INDEXES: tuple[tuple[str, str, str], ...] = (
-    ("ix_profiles_owner", "profiles", "owner"),
-)
+ADDED_INDEXES: tuple[tuple[str, str, str], ...] = (("ix_profiles_owner", "profiles", "owner"),)
 
 
 def migrate(engine: Engine) -> list[str]:

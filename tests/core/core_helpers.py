@@ -74,7 +74,6 @@ class FakeProvider:
             raise result
         return list(result)
 
-
     async def list_doctors(self, specialty_code: str, city_code: str) -> list[DoctorInfo]:
         self.doctor_calls.append((specialty_code, city_code))
         return list(self.doctors.get(city_code, []))

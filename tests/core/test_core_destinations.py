@@ -15,7 +15,9 @@ def slot(day, hour=10):
 
 def retarget(env, profile_id, kind, target):
     with env.sf() as s:
-        channel = next(c for c in s.get(type(env.profile(1)), profile_id).channels if c.kind == kind)
+        channel = next(
+            c for c in s.get(type(env.profile(1)), profile_id).channels if c.kind == kind
+        )
         channel.target = target
         s.commit()
 
@@ -46,7 +48,9 @@ async def test_two_watches_of_one_profile_share_its_destinations():
     env.provider.results = {"A": [offer("d1", slot(5))], "B": [offer("d2", slot(6), city_code="B")]}
     await env.engine.run_watch(first)
     await env.engine.run_watch(second)
-    assert len(env.telegram.sent) == 2 and {t for t, _ in env.telegram.sent} == {"secret-telegram-target"}
+    assert len(env.telegram.sent) == 2 and {t for t, _ in env.telegram.sent} == {
+        "secret-telegram-target"
+    }
 
 
 async def test_each_destination_keeps_its_own_language():

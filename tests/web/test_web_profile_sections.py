@@ -97,8 +97,13 @@ def test_a_notice_about_a_profile_expands_only_that_profile(env):
 def test_the_profile_parameter_is_ignored_without_a_notice_or_when_malformed(env):
     for name in ("Dana", "Eli"):
         env.service.create_profile(name)
-    for query in ("profile=2", "notice=profile_saved&profile=abc", "notice=profile_saved&profile=%EF%BC%92",
-                  "notice=bogus&profile=2", "notice=profile_saved&profile=99"):
+    for query in (
+        "profile=2",
+        "notice=profile_saved&profile=abc",
+        "notice=profile_saved&profile=%EF%BC%92",
+        "notice=bogus&profile=2",
+        "notice=profile_saved&profile=99",
+    ):
         page = env.client.get(f"/profiles?{query}").text
         assert open_states(page) == {1: False, 2: False}, query
 
@@ -111,7 +116,11 @@ def test_redirects_after_profile_actions_name_the_profile(env):
         ("/profiles/2", {"name": "Eli B"}, "profile_saved"),
         (f"/profiles/2/channels/{channel.id}/toggle", {"enabled": "0"}, "dest_disabled"),
         (f"/profiles/2/channels/{channel.id}/test", {}, "test_unconfigured"),
-        ("/profiles/2/channels", {"kind": "email", "target": "c@d.test", "language": "en"}, "dest_added"),
+        (
+            "/profiles/2/channels",
+            {"kind": "email", "target": "c@d.test", "language": "en"},
+            "dest_added",
+        ),
         ("/profiles/2/member/reset", {}, "member_reset"),
         ("/profiles/2/telegram/connect", {}, "tg_pending"),
         (f"/profiles/2/channels/{channel.id}/delete", {}, "dest_removed"),
@@ -132,7 +141,9 @@ def test_a_validation_error_expands_the_profile_it_concerns(env):
     r = env.client.post("/profiles/2", data={"name": "   "})
     assert r.status_code == 400 and shows(r.text, "error.profile_name")
     assert open_states(r.text) == {1: False, 2: True, 3: False}
-    r = env.client.post("/profiles/3/channels", data={"kind": "email", "target": "nope", "language": "en"})
+    r = env.client.post(
+        "/profiles/3/channels", data={"kind": "email", "target": "nope", "language": "en"}
+    )
     assert r.status_code == 400
     assert open_states(r.text) == {1: False, 2: False, 3: True}
     r = env.client.post("/profiles/1/credentials", data={"id_number": "1", "password": "x"})
@@ -163,14 +174,17 @@ def test_the_script_remembers_per_profile_and_never_fights_a_forced_section(env)
     env.service.create_profile("Dana")
     page = env.client.get("/profiles").text
     assert "localStorage" in page and "tor-finder:profile-open:" in page
-    assert "!d.hasAttribute('data-force-open')" in page  # a remembered choice never overrides feedback
+    # a remembered choice never overrides feedback
+    assert "!d.hasAttribute('data-force-open')" in page
     assert "d.dataset.profile" in page  # keyed by profile id only
     # the page reload while a Telegram link is pending keeps the section the user works in
     env.client.post("/profiles/1/telegram/connect")
     page = env.client.get("/profiles").text
     assert "location.reload()" in page
     reload_part = page[page.index("clearInterval(timer)") :]
-    assert reload_part.index("write(d.dataset.profile, d.open)") < reload_part.index("location.reload()")
+    assert reload_part.index("write(d.dataset.profile, d.open)") < reload_part.index(
+        "location.reload()"
+    )
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -188,9 +202,11 @@ def test_summary_shows_the_indicators_in_every_language(env, lang):
     page = env.client.get("/profiles").text
     found = {pid: summary_of(s) for pid, s in sections(page).items()}
     assert shows(found[1], "profiles.sum_login_set", lang)
-    assert shows(found[1], "profiles.sum_notify_count", lang) and "<bdi dir=\"ltr\">1</bdi>" in found[1]
+    assert (
+        shows(found[1], "profiles.sum_notify_count", lang) and '<bdi dir="ltr">1</bdi>' in found[1]
+    )
     assert shows(found[2], "profiles.sum_login_none", lang)
-    assert shows(found[2], "profiles.sum_notify_none", lang) and 'badge warn' in found[2]
+    assert shows(found[2], "profiles.sum_notify_none", lang) and "badge warn" in found[2]
     assert shows(found[3], "profiles.sum_login_missing", lang)
     assert shows(found[4], "profiles.sum_login_blocked", lang)
     for pid, name in {1: "Dana", 2: "Eli", 3: "Noa", 4: "Gil"}.items():

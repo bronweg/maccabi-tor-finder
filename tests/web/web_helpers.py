@@ -173,7 +173,9 @@ class WebEnv:
         self.telegram = FakeTelegramNotifier()
         # email deliberately not configured
         self.notifiers = {"telegram": self.telegram} if with_telegram else {}
-        self.linker = TelegramLinker(sf, self.telegram, clock=lambda: NOW) if with_telegram else None
+        self.linker = (
+            TelegramLinker(sf, self.telegram, clock=lambda: NOW) if with_telegram else None
+        )
         engine = Engine(
             sf,
             {"public": self.provider},

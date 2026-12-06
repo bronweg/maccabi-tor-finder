@@ -127,7 +127,9 @@ def link_database(path, profiles, watches, channels, links):
         for ddl in (OLD_SCHEMA[0], OLD_SCHEMA[2], OLD_SCHEMA[3], CHANNELS_DDL, LINK_DDL):
             c.execute(text(ddl))
         for pid in profiles:
-            c.execute(text("INSERT INTO profiles (id, name) VALUES (:i, :n)"), {"i": pid, "n": f"P{pid}"})
+            c.execute(
+                text("INSERT INTO profiles (id, name) VALUES (:i, :n)"), {"i": pid, "n": f"P{pid}"}
+            )
         for wid, pid in watches.items():
             c.execute(
                 text(
@@ -207,9 +209,7 @@ def test_unattached_channel_goes_to_the_lowest_profile_or_is_deleted(tmp_path):
     migrate(engine)
     assert [(r[0], r[2], r[3]) for r in channel_rows(engine)] == [(5, "1", 1), (3, "2", 0)]
 
-    empty = link_database(
-        tmp_path / "c.db", [], {}, {1: ("telegram", "1", 1, "en", None)}, []
-    )
+    empty = link_database(tmp_path / "c.db", [], {}, {1: ("telegram", "1", 1, "en", None)}, [])
     assert "channels.profile_id" in migrate(empty)
     assert channel_rows(empty) == []
     assert "watch_channels" not in tables(empty)
@@ -247,7 +247,7 @@ def test_a_half_finished_migration_is_completed(tmp_path):
         [(1, 1), (2, 2)],
     )  # fmt: skip
     with engine.begin() as c:
-        c.execute(text('ALTER TABLE channels ADD COLUMN profile_id INTEGER'))
+        c.execute(text("ALTER TABLE channels ADD COLUMN profile_id INTEGER"))
         c.execute(text("UPDATE channels SET profile_id = 1 WHERE id = 1"))
     migrate(engine)
     assert [r[0] for r in channel_rows(engine)] == [1, 2]

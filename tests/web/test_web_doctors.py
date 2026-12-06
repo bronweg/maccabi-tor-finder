@@ -112,7 +112,10 @@ def test_results_are_cached_for_ten_minutes_per_specialty_and_city(env):
 def hidden_doctors(page):
     ul = page[page.index('id="doctor-selected"') :]
     ul = ul[: ul.index("</ul>")]
-    return re.findall(r'name="doctor_id" value="([^"]*)">\s*<input type="hidden" name="doctor_name" value="([^"]*)"', ul)
+    return re.findall(
+        r'name="doctor_id" value="([^"]*)">\s*<input type="hidden" name="doctor_name" value="([^"]*)"',
+        ul,
+    )
 
 
 def test_form_offers_the_doctor_picker_with_its_texts(env):
@@ -170,7 +173,9 @@ def test_a_validation_error_re_renders_the_form_with_the_chosen_doctors(env):
 def test_too_many_doctors_is_refused_with_the_limit_in_the_message(env):
     env.service.create_profile("Dana")
     ids = [str(i) for i in range(21)]
-    r = env.client.post("/watches", data=form_for(env, doctor_id=ids, doctor_name=[f"d{i}" for i in ids]))
+    r = env.client.post(
+        "/watches", data=form_for(env, doctor_id=ids, doctor_name=[f"d{i}" for i in ids])
+    )
     assert r.status_code == 400 and shows(r.text, "svc.doctors_max", max_doctors=20)
 
 
