@@ -41,7 +41,7 @@ from tor_finder.providers.member import (
     parse_session_response,
 )
 
-SECRET_PW = "Zx9-very-secret-pw"
+SECRET_PW = "Zx9-very-secret-pw"  # gitleaks:allow (fake test password)
 SECRET_ID = "123456782"
 REFS = {"object_id": "111", "employee_id": "222", "object_type": "S", "summons_type": "3"}
 SESSION_URL = "https://online.maccabi4u.co.il/sonline/AppointmentOrderAPI/v1/x/odoro/session"

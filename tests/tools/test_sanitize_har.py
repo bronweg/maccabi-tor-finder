@@ -16,7 +16,7 @@ sh = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sh)
 
 FAKE_ID = "012345674"
-JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZXNpZ25hdHVyZTEyMw"
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZXNpZ25hdHVyZTEyMw"  # gitleaks:allow (fake test token)
 SAML_RAW = base64.b64encode(b"<samlp:Response>FAKEASSERTION" + b"x" * 400).decode()
 
 SECRETS = [
