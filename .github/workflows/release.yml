@@ -79,7 +79,7 @@ jobs:
           tags: type=semver,pattern={{version}}
 
       - name: Build with browser
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           build-args: WITH_BROWSER=1
@@ -100,7 +100,7 @@ jobs:
 
       # Same inputs as the build above, so this is served from the layer cache.
       - name: Push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           build-args: WITH_BROWSER=1
