@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # WITH_BROWSER=1 adds Playwright and Chromium, which hybrid mode needs (README, "Hybrid mode").
 # The default image stays small; without the browser the service runs in public mode only.
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 ARG WITH_BROWSER=0
 WORKDIR /src
 COPY pyproject.toml constraints.txt ./
@@ -10,7 +10,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -c constraints.txt . \
     && if [ "$WITH_BROWSER" = "1" ]; then /opt/venv/bin/pip install --no-cache-dir -c constraints.txt ".[tools]"; fi
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 ARG WITH_BROWSER=0
 ENV PYTHONUNBUFFERED=1 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
