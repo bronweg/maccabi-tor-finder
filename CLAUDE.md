@@ -61,7 +61,7 @@ Paths under `core/`, `providers/`, `web/`, `locales/` and `main.py` are relative
 - SMTP is all-or-nothing: host, username, password and from must all be set, or none.
 - `.dockerignore` excludes `tests/` and `tools/`; the image contains only `src`.
 
-## Releases
+## Publishing
 
-A `vX.Y.Z` tag publishes `ghcr.io/<owner>/tor-finder:X.Y.Z` and must equal `version` in
-`pyproject.toml` (the release workflow fails otherwise). Use `/release`.
+Every push to `main` publishes `ghcr.io/<owner>/tor-finder:main` and `:sha-<short commit>`
+(the `publish` job in `.github/workflows/ci.yml`). There are no version tags or releases.
