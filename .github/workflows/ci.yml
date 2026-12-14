@@ -93,9 +93,10 @@ jobs:
         run: .github/scripts/smoke-test.sh tor-finder:ci
 
   # Every push to main publishes ghcr.io/<owner>/tor-finder:main and
-  # :sha-<short commit>. A separate job so that only it, and only on main, gets
-  # packages: write; pull-request runs never hold a token that can publish.
-  # Deployments pin :main by digest and move only when that pin is changed.
+  # :sha-<short commit>, for deployments that follow main by digest (released
+  # versions come from release.yml). A separate job so that only it, and only
+  # on main, gets packages: write; pull-request runs never hold a token that
+  # can publish.
   publish:
     name: Publish image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
