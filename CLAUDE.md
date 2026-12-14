@@ -64,6 +64,6 @@ Paths under `core/`, `providers/`, `web/`, `locales/` and `main.py` are relative
 ## Publishing
 
 Every push to `main` publishes `ghcr.io/<owner>/tor-finder:main` and `:sha-<short commit>`
-(the `publish` job in `.github/workflows/ci.yml`). A `vX.Y.Z` tag publishes
-`ghcr.io/<owner>/tor-finder:X.Y.Z` and must equal `version` in `pyproject.toml` (the release
-workflow fails otherwise). Use `/release`. `latest` is never published.
+(the `publish` job in `.github/workflows/ci.yml`). A `vX.Y.Z` tag on a commit of `main`
+gives that commit's build the tag `ghcr.io/<owner>/tor-finder:X.Y.Z` (same digest, no rebuild,
+`.github/workflows/release.yml`) and must equal `version` in `pyproject.toml`. Use `/release`. `latest` is never published.
