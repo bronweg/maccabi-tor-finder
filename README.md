@@ -402,8 +402,16 @@ GitHub Actions workflows live in `.github/workflows/`:
   `.github/scripts/smoke-test.sh` against it.
 - The `publish` job of `ci.yml` runs only on pushes to `main`, after the checks and the smoke
   test: it publishes `ghcr.io/<repository owner>/tor-finder:main` and `:sha-<short commit>`.
-  `latest` and version tags are not published. Deployments pin `:main` by digest
-  (`tor-finder:main@sha256:...`) and move to a new build only when that pin is changed.
+- `release.yml` runs on a tag such as `v0.1.0`: the same checks, a check that the tag matches
+  `version` in `pyproject.toml`, then it publishes `ghcr.io/<repository owner>/tor-finder:0.1.0`.
+
+`latest` is intentionally not published, so a deployment always names what it runs: either a
+release (`tor-finder:0.1.0`) or a build of `main` pinned by digest
+(`tor-finder:main@sha256:...`), moved to a newer one by changing that pin.
+
+To release: bump `version` in `pyproject.toml`, commit, then
+
+    git tag v0.1.0 && git push origin main v0.1.0
 
 The smoke test can be run locally against any image:
 
